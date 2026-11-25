@@ -43,7 +43,7 @@ Working notes for agents changing the Bulk Store App Converter. Everything here 
 3. Trackers: a parent "Publish Application" job with the child "Publish to the Application Repository" (its `result` holds the new repo record as `appName`), which has the children "Packaging application" and "Uploading application". They carry no app reference.
 4. For an app linked to source control, the parent job also runs a source control step after the upload. When that step fails (for example rejected git credentials, or "Repository has changes that are not applied yet"), the parent tracker fails even though the app is in the repo at the new version. The page reads the child trackers (`publishOutcome`) and reports Published with the platform's error.
 5. `sys_update_xml` and `sys_update_version` rows for the app record (`sys_app_<id>`) and for the plan item. Exclude both when looking for local edits.
-6. The `bulk_convert_store_app.publish_log` property only exists on the instance that wrote it and is replaced by a clone. It is a weak fallback.
+6. Each page driven publish also writes an info line to the system log with source `bulk-store-app-converter`. It is a record of the run only; the save status does not read it.
 
 ## Before Clone tab (getPublishState)
 
