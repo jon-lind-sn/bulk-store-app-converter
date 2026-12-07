@@ -123,7 +123,7 @@ function saveChipsHtml() {
 var SAVE_LEGEND = {
     'changed': 'Edited after it was published.',
     'unpublished_version': 'The App Repo does not have the local version.',
-    'in_repo': 'The App Repo has the local version or a later patch of it, but this instance has no publish record. Edits after that publish cannot be ruled out.',
+    'in_repo': "The App Repo has the local version or a later patch of it. This instance can't tell when it was published, so changes made after that can't be ruled out.",
     'check_failed': 'The status check could not finish. Use Retry check.',
     'saved': 'The App Repo has this version and nothing changed after it was published.'
 };
@@ -175,7 +175,7 @@ function shortDate(dt) {
 function saveNote(s) {
     if (s.saveStatus === 'in_repo') {
         var has = s.repoNewerPatch ? 'App Repo has ' + s.repoVersion + ', a later patch than ' + s.currentVersion + '.' : 'App Repo has ' + s.currentVersion + '.';
-        return has + ' No publish record on this instance.' + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
+        return has + " This instance can't tell when it was published, so later changes can't be ruled out." + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
     }
     if (s.saveStatus === 'unpublished_version') {
         if (s.isConverted) {
@@ -930,7 +930,7 @@ function convertNext(kind, tab, rows, index, run, done) {
                 fail(tracker && tracker.message ? tracker.message : 'Conversion failed.');
             });
         } else {
-            fail('The conversion did not return a progress tracker.');
+            fail('The platform did not start the conversion.');
         }
     });
 }
@@ -944,7 +944,7 @@ function waitForBatch(res, onDone) {
         if (finished) { return; }
         finished = true;
         clearInterval(timer);
-        onDone(false, tracker && tracker.message ? tracker.message : 'The upgrade tracker reported a failure.');
+        onDone(false, tracker && tracker.message ? tracker.message : 'The platform reported that the upgrade failed.');
     });
     var timer = setInterval(function() {
         if (finished) { return; }
@@ -1158,14 +1158,14 @@ function startPublish(appId, info, run, onDone) {
                 readChildTrackers(trackerId, function(children) {
                     var outcome = publishOutcome(tracker, children);
                     if (outcome.published) {
-                        markPublished(outcome.detail || 'no error text was recorded', trackerId);
+                        markPublished(outcome.detail || 'the platform gave no reason', trackerId);
                     } else {
                         fail(outcome.detail ? 'The platform said: ' + outcome.detail : '', trackerId);
                     }
                 });
             });
         } else {
-            fail(trackerId ? 'Unexpected response from uploader: ' + trackerId : 'The uploader did not return a progress tracker.');
+            fail(trackerId ? 'The platform did not start the publish. It answered: ' + trackerId : 'The platform did not start the publish.');
         }
     });
 }

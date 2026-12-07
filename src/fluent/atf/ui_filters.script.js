@@ -48,7 +48,7 @@ const text = function (sel) { return screen.queryAllBySelector(sel)[0].textConte
 // All three rows show, with their versions and save status
 await waitFor(() => expect(names()).toEqual(['Alpha App', 'Beta App', 'Gamma Tool']))
 expect(screen.queryAllBySelector('#legend-save .label').length).toBe(5)
-expect(text('#legend-save')).toContain('no publish record')
+expect(text('#legend-save')).toContain("can't tell when it was published")
 expect(text('#installed-save-atf_b')).toBe('2.1.0')
 expect(screen.queryAllBySelector('#tbl-save th').map(function (el) { return el.textContent })).not.toContain('Published Version')
 expect(text('#target-save-atf_a')).toBe('1.0.0')

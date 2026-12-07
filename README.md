@@ -27,7 +27,7 @@ Run this on the instance you are about to clone over. The tab lists every develo
 
 1. **Changed**: edited after it was published.
 2. **Unpublished**: the App Repo does not have the local version. When the App Repo has an earlier patch of it, the note names that version.
-3. **In App Repo**: the App Repo has the local version (or a later patch of it, named in the note), but no publish record exists on this instance (for example it was published from another instance). Changes made since the publish cannot be detected, so treat it as possibly unpublished. The date shown is the latest local change, not a change since the publish.
+3. **In App Repo**: the App Repo has the local version (or a later patch of it, named in the note), but this instance can't tell when it was published (for example it was published from another instance). Changes made since the publish can't be ruled out, so treat it as possibly unpublished. The date shown is the latest local change, not a change since the publish.
 4. **Published**: the App Repo has this version and nothing changed since.
 5. **Check failed**: the check could not finish. Use **Retry check** or follow the error log link.
 

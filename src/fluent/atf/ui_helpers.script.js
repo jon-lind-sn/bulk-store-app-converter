@@ -83,9 +83,9 @@ expect(o.url).toContain("sys_created_on<=javascript:gs.dateGenerate('2026-01-05'
 expect(o.url).toContain("sys_created_on>=javascript:gs.dateGenerate('2026-01-05','09:03:02')")
 
 // save status notes
-expect(o.note.inRepo).toBe('App Repo has 1.2.0. No publish record on this instance.')
-expect(o.note.inRepoDated).toBe('App Repo has 1.2.0. No publish record on this instance. Last change 2026-01-04.')
-expect(o.note.inRepoNewerPatch).toBe('App Repo has 1.2.3, a later patch than 1.2.0. No publish record on this instance.')
+expect(o.note.inRepo).toBe("App Repo has 1.2.0. This instance can't tell when it was published, so later changes can't be ruled out.")
+expect(o.note.inRepoDated).toBe("App Repo has 1.2.0. This instance can't tell when it was published, so later changes can't be ruled out. Last change 2026-01-04.")
+expect(o.note.inRepoNewerPatch).toBe("App Repo has 1.2.3, a later patch than 1.2.0. This instance can't tell when it was published, so later changes can't be ruled out.")
 expect(o.note.unpubRepo).toBe('Version 1.3.0 is not in the App Repo. App Repo has 1.2.0.')
 expect(o.note.unpubNoRepo).toBe('Version 1.3.0 is not in the App Repo.')
 expect(o.note.unpubConverted).toBe('A conversion reset the version to 0.0.0-CONVERTED. App Repo has 1.2.0.')
