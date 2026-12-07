@@ -1,6 +1,6 @@
 {
     "name": "bulk-store-app-converter",
-    "version": "1.4.1",
+    "version": "1.4.2",
     "description": "Used to update multiple store apps to Dev Mode and Back.",
     "license": "UNLICENSED",
     "imports": {
