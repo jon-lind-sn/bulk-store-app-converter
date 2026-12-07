@@ -28,13 +28,13 @@ Run this on the instance you are about to clone over. The tab lists every develo
 1. **Changed**: edited after it was published.
 2. **Unpublished**: the local version is newer than the App Repo version.
 3. **Not in App Repo**: never published.
-4. **In App Repo**: the App Repo has this version, but no publish record exists on this instance.
+4. **In App Repo**: the App Repo has this version, but no publish record exists on this instance (for example it was published from another instance). Changes made since the publish cannot be detected, so treat it as possibly unpublished. The date shown is the latest local change, not a change since the publish.
 5. **Published**: the App Repo has this version and nothing changed since.
 6. **Check failed**: the check could not finish. Use **Retry check** or follow the error log link.
 
-Every app that is not Published starts selected. Narrow the list with the search box, **Needs publishing**, or the status checkboxes. **Recent changes** shows what was edited locally.
+Every app that is not Published starts selected, and the list shows every app. Narrow the list with the search box, **Needs publishing**, or the status checkboxes. **Recent changes** shows what was edited locally.
 
-1. Click **Publish**. Each selected app goes to the App Repo at the next minor version the App Repo accepts. The Target Version column shows the version it will publish.
+1. Click **Publish**. Each selected app goes to the App Repo at the next minor version the App Repo accepts. The Published Version column shows the highest version the App Repo holds for the app (None when it was never published). The Target Version column shows the version the publish will use.
 2. When the banner reads "All dev apps are published to the App Repo. Safe to clone.", clone the instance.
 
 **Convert to Store** converts the selected apps to store mode. It is enabled only for Published apps, and for apps whose version a conversion reset while the App Repo still has them.

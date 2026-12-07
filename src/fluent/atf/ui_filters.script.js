@@ -24,8 +24,8 @@ await sn_atf.evaluate(function () {
         { sys_id: 'atf_c', name: 'Gamma Tool', scope: 'x_demo_gamma', version: '1.0.0', isConverted: false }
     ]
     BAC.saveState = {
-        atf_a: { ok: true, saveStatus: 'saved', nextVersion: '', lastPublished: '2026-01-05 10:00:00', lastChanged: '2026-01-01 10:00:00' },
-        atf_b: { ok: true, saveStatus: 'changed', nextVersion: '2.2.0', lastPublished: '2026-01-02 10:00:00', lastChanged: '2026-01-04 10:00:00' },
+        atf_a: { ok: true, saveStatus: 'saved', repoVersion: '1.0.0', nextVersion: '', lastPublished: '2026-01-05 10:00:00', lastChanged: '2026-01-01 10:00:00' },
+        atf_b: { ok: true, saveStatus: 'changed', repoVersion: '2.1.0', nextVersion: '2.2.0', lastPublished: '2026-01-02 10:00:00', lastChanged: '2026-01-04 10:00:00' },
         atf_c: { ok: true, saveStatus: 'not_in_repo', nextVersion: '1.1.0' }
     }
     BAC.status.save = {}
@@ -48,6 +48,9 @@ const text = function (sel) { return screen.queryAllBySelector(sel)[0].textConte
 // All three rows show, with their versions and save status
 await waitFor(() => expect(names()).toEqual(['Alpha App', 'Beta App', 'Gamma Tool']))
 expect(text('#installed-save-atf_b')).toBe('2.1.0')
+expect(text('#published-save-atf_a')).toBe('1.0.0')
+expect(text('#published-save-atf_b')).toBe('2.1.0')
+expect(text('#published-save-atf_c')).toBe('None')
 expect(text('#target-save-atf_a')).toBe('1.0.0')
 expect(text('#target-save-atf_b')).toMatch(/^2\.1\.0\s*\S\s*2\.2\.0$/)
 expect(text('#save-atf_a')).toContain('Published')

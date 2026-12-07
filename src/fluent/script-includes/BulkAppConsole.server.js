@@ -146,10 +146,11 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
      * above the repo's latest, so the latest is the highest version it rejects. Searches major, then minor, then patch.
      * Only called when the repo has some version below the current one. Returns '' if the search does not settle.
      * A converted version (0.0.0-CONVERTED) says nothing about the repo, so the search then has no upper bound.
+     * Pass unbounded when the repo may be at or above the current version.
      */
-    function findRepoLatest(obtainer, appId, currentVersion) {
+    function findRepoLatest(obtainer, appId, currentVersion, unbounded) {
         var cur = String(currentVersion || '').split('.');
-        var curParts = isConvertedVersion(currentVersion) ? [-1, -1, -1] : [parseInt(cur[0], 10) || 0, parseInt(cur[1], 10) || 0, parseInt(cur[2], 10) || 0];
+        var curParts = (unbounded || isConvertedVersion(currentVersion)) ? [-1, -1, -1] : [parseInt(cur[0], 10) || 0, parseInt(cur[1], 10) || 0, parseInt(cur[2], 10) || 0];
         var calls = 0;
         function rejected(parts) {
             calls++;
@@ -183,6 +184,14 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
         return found.join('.');
     }
 
+    function repoAtOrAbove(obtainer, appId, currentVersion) {
+        var cur = String(currentVersion || '').split('.');
+        var nextPatch = [parseInt(cur[0], 10) || 0, parseInt(cur[1], 10) || 0, (parseInt(cur[2], 10) || 0) + 1].join('.');
+        var info = obtainer.obtainDisplayVersionFromAppRepo(appId, nextPatch, 'false');
+        if (info && info.allowed === true) return currentVersion;
+        return findRepoLatest(obtainer, appId, currentVersion, true);
+    }
+
     function getPublishState(appId) {
         var result = { ok: false, saveStatus: 'check_failed', repoHost: repoHost(), repoVersion: '', currentVersion: '', lastChanged: '', lastPublished: '', nextVersion: '', isConverted: false, error: '' };
         var appGR = new GlideRecord('sys_app');
@@ -214,6 +223,10 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
                     result.repoVersion = findRepoLatest(obtainer, appId, result.currentVersion);
                 }
             } else {
+                // verify_version rejected the current version, so the repo latest is at or above it. One probe settles the common case:
+                // when the next patch is accepted the repo latest is the current version. Otherwise search with no upper bound.
+                step = 'find the App Repo latest version (findRepoLatest)';
+                result.repoVersion = repoAtOrAbove(obtainer, appId, result.currentVersion);
                 step = 'read the latest local change (getLastChanged)';
                 result.lastChanged = getLastChanged(appId);
                 step = 'read the publish record (getLastPublished)';

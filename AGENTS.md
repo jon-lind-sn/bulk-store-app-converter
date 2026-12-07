@@ -48,7 +48,7 @@ Working notes for agents on the Bulk Store App Converter. Read `docs/ui-refactor
 2. `sys_upgrade_plan_item` with `id` = app sys_id, `version` = published version, created at publish time. This is the publish record the page uses. Platform publishes made before this page existed left the same record. Vendor installs also create these rows.
 3. Trackers: "Publish to the Application Repository", "Packaging application", "Uploading application". They carry no app reference.
 4. `sys_update_xml` and `sys_update_version` for the app record (`sys_app_<id>`) and for the plan item. Exclude both when looking for local edits.
-5. Publishes through now-sdk or the CI/CD API are believed not to create `sys_upgrade_plan_item` (not verified). Those apps fall back to "In App Repo".
+5. A publish through `now-sdk cicd publish` also creates `sys_upgrade_plan_item` (verified on 2026-12-07 on {dev-instance}: x_snc_cicd_demo_1 1.1.1 by the publishing user; earlier 1.0.x rows came from the `cicd.deployer` user). "In App Repo" therefore appears when the version was published on another instance and reached this one by install or sync, or when the record was removed. It says nothing about edits made since the publish.
 6. The `bulk_convert_store_app.publish_log` property only exists on the instance that wrote it and is replaced by a clone. It is a weak fallback.
 7. Page driven publish test on 2026-10-14: Automate Pro Integration, Change Management Customizations and Indian Food Truck each went 1.0.0 to 1.1.0 (REPOAPP0000001055 to 1057). All three came back as Published with target 1.1.0 to 1.2.0.
 
@@ -60,13 +60,14 @@ Statuses and labels:
 2. Unpublished (`unpublished_version`): current version allowed, `0.0.1` rejected. Note: "Version X is newer than App Repo Y."
 3. Changed (`changed`): repo has the current version, a `sys_upgrade_plan_item` exists for it, and a local change is newer than it. Local change = newest `sys_metadata.sys_updated_on` (excluding app records and plan items) or newest `sys_update_xml` for the app (excluding `sys_app_%` and `sys_upgrade_plan_item_%`).
 4. Published (`saved`, purple `label-primary`): repo has the current version and nothing changed after its plan item. Note: "Published <date>." Only this status is unchecked by default.
-5. In App Repo (`in_repo`): repo has the current version but there is no plan item for it. Shows the last local change date and a "Recent changes" link.
+5. In App Repo (`in_repo`): repo has the current version but there is no plan item for it on this instance, so it cannot be known whether anything changed after the publish. Shows the last local change date (not a change since publish) and a "Recent changes" link.
 6. Check failed (`check_failed`): retried once automatically, then shows a verbose error with "Retry check" (or "Reload list" when the app left development mode). Stays checked.
 7. "Recent changes" link appears only for Changed, In App Repo, and Check failed.
+8. Published Version column (Before Clone only, `repoVersion`): the highest App Repo version. Unpublished finds it with `findRepoLatest`. For the other statuses `repoAtOrAbove` probes the next patch once (accepted means the repo latest is the current version), else searches with no upper bound. Not in App Repo shows None, Check failed shows a dash.
 
 Page behavior:
 
-1. Default selection is every app that is not Published. Needs publishing is the same set as a filter.
+1. Default selection is every app that is not Published. Needs publishing is the same set as a filter. No filter chip starts ticked, so every app shows; the chips never change on their own.
 2. Filters: search box, "Needs publishing" with count, then one checkbox per status with counts (Changed, Unpublished, Not in App Repo, In App Repo, Published). With no status ticked every app shows. Check failed has a checkbox only while at least one app is in that state, and it clears itself when the count returns to 0.
 3. Banner: "N apps may have work that has not been saved yet and are good candidates for publishing before cloning." When none are left: "All dev apps are published to the App Repo. Safe to clone."
 4. One Status column. During a run the run state (Pending, Publishing, Failed, Skipped) replaces the save status in the cell. After a publish the cell shows Published again.
@@ -110,8 +111,7 @@ Page behavior:
 1. Reword the red "cannot restore automatically" text on the Restore tab to "No App Repo version found".
 2. Retry for a failed app list load (only a message today).
 3. "No longer in development mode" path not triggered for real.
-4. Whether a publish through now-sdk or the CI/CD API writes `sys_upgrade_plan_item`.
-5. Whether publishing works with the picker left on Global (would remove the last picker switch).
-6. Server side Check failed text and the error log window have not been triggered by a real failure.
-7. Docs refresh (`README.md`, `docs/app-overview.md`).
-8. Whether to open a pull request for `ui-refactor` (pushed to `origin`).
+4. Whether publishing works with the picker left on Global (would remove the last picker switch).
+5. Server side Check failed text and the error log window have not been triggered by a real failure.
+6. Docs refresh (`README.md`, `docs/app-overview.md`).
+7. Whether to open a pull request for `ui-refactor` (pushed to `origin`).

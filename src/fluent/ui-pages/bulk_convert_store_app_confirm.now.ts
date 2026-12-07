@@ -466,6 +466,15 @@ function targetHtml(tab, app) {
     return esc(app.version) + ' &rarr; ' + esc(s.nextVersion);
 }
 
+// Before Clone only: the highest version the App Repo holds for the app.
+function publishedHtml(app) {
+    var s = BAC.saveState[app.sys_id];
+    if (!s) { return '<span class="text-muted">...</span>'; }
+    if (s.saveStatus === 'check_failed') { return '<span class="text-muted">&mdash;</span>'; }
+    if (s.saveStatus === 'not_in_repo') { return '<span class="text-muted">None</span>'; }
+    return s.repoVersion ? esc(s.repoVersion) : '<span class="text-muted">&mdash;</span>';
+}
+
 function pad2(n) {
     return (n < 10 ? '0' : '') + n;
 }
@@ -523,6 +532,7 @@ function rowHtml(tab, app) {
         '<br/><span class="text-muted">' + esc(app.scope) + '</span>' +
         ' <a href="sys_scope.do?sys_id=' + app.sys_id + '" target="_blank" title="Open record"><span class="glyphicon glyphicon-new-window"></span></a></td>' +
         '<td id="installed-' + tab + '-' + app.sys_id + '">' + esc(app.version) + '</td>' +
+        (tab === 'save' ? '<td id="published-' + app.sys_id + '">' + publishedHtml(app) + '</td>' : '') +
         '<td id="target-' + tab + '-' + app.sys_id + '">' + targetHtml(tab, app) + '</td>';
     if (tab === 'save') {
         html += '<td id="save-' + app.sys_id + '">' + saveCellHtml(app) + '</td></tr>';
@@ -551,7 +561,7 @@ function renderTable(tab) {
     }
     var html = '<table id="tbl-' + tab + '" class="table table-condensed table-hover bac-table' + (BAC.run.tab === tab ? ' bac-running' : '') + '"><thead><tr>' +
         '<th style="width: 30px;"><input type="checkbox" class="bac-all" data-tab="' + tab + '"' + (allChecked ? ' checked="checked"' : '') + ' title="Check all visible"/></th>' +
-        '<th>App</th><th>Local Version</th><th>Target Version</th>' +
+        '<th>App</th><th>Local Version</th>' + (tab === 'save' ? '<th>Published Version</th>' : '') + '<th>Target Version</th>' +
         '<th>Status</th></tr></thead><tbody>';
     for (var i = 0; i < vis.length; i++) {
         html += rowHtml(tab, vis[i]);
@@ -746,6 +756,8 @@ function loadSaveStateNext(pending, index) {
         if (cell) { cell.innerHTML = saveCellHtml(app); }
         var target = byId('target-save-' + app.sys_id);
         if (target) { target.innerHTML = targetHtml('save', app); }
+        var published = byId('published-' + app.sys_id);
+        if (published) { published.innerHTML = publishedHtml(app); }
         renderBanner();
         loadSaveStateNext(pending, index + 1);
     });
@@ -1066,7 +1078,7 @@ function startPublish(appId, info, run, onDone) {
             pollTracker(trackerId, function() {
                 run.published++;
                 setRowStatus('save', appId, 'Published', 'Published v' + info.nextVersion + ' (was v' + info.currentVersion + ')');
-                BAC.saveState[appId] = { saveStatus: 'saved', estimated: true, nextVersion: nextMinorVersion(info.nextVersion), currentVersion: info.nextVersion };
+                BAC.saveState[appId] = { saveStatus: 'saved', estimated: true, nextVersion: nextMinorVersion(info.nextVersion), currentVersion: info.nextVersion, repoVersion: info.nextVersion };
                 var app = findApp('save', appId);
                 if (app) { app.version = info.nextVersion; }
                 var cell = byId('save-' + appId);
