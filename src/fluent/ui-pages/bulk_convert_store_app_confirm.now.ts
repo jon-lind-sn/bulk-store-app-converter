@@ -397,7 +397,7 @@ function publishOutcome(tracker, children) {
 function gitPushLinks(appId, code, trackerId) {
     var studio = { href: 'sn_glider_app/servicenow_studio.do?table=sys_app&sysId=' + appId, text: 'Open in Studio' };
     if (code === '1001') {
-        return [{ href: 'sys_repo_config.do?sysparm_query=' + encodeURIComponent('sys_app=' + appId), text: 'Repository settings' }, studio];
+        return [{ href: 'sys_repo_config.do?sysparm_query=' + encodeURIComponent('sys_app=' + appId), text: 'Git settings' }, studio];
     }
     if (code === '1010') { return [studio]; }
     return [studio, { href: trackerListUrl(trackerId), text: 'Publish job details' }];

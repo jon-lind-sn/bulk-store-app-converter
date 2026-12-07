@@ -107,7 +107,7 @@ expect(o.outcome.noChildren).toEqual({ published: false, detail: 'This operation
 expect(o.outcome.badResult).toEqual({ published: false, detail: 'Cancelled', code: '' })
 
 // git push failure links: repository settings for authentication, Studio always, the publish job for unknown errors
-expect(o.gitLinks.auth.map(function (l) { return l.text })).toEqual(['Repository settings', 'Open in Studio'])
+expect(o.gitLinks.auth.map(function (l) { return l.text })).toEqual(['Git settings', 'Open in Studio'])
 expect(decodeURIComponent(o.gitLinks.auth[0].href)).toBe('sys_repo_config.do?sysparm_query=sys_app=app1')
 expect(o.gitLinks.auth[1].href).toBe('sn_glider_app/servicenow_studio.do?table=sys_app' + AMP + 'sysId=app1')
 expect(o.gitLinks.remote.map(function (l) { return l.text })).toEqual(['Open in Studio'])
