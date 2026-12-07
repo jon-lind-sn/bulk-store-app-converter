@@ -20,9 +20,9 @@ const r = await sn_atf.evaluate(function () {
     ]
     out.url = decodeURIComponent(errorLogUrl('2026-01-05 09:03:02', '2026-01-05 09:03:12'))
     out.note = {
-        inRepo: saveNote({ saveStatus: 'in_repo' }),
-        inRepoDated: saveNote({ saveStatus: 'in_repo', lastChanged: '2026-01-04 10:00:00' }),
-        notInRepo: saveNote({ saveStatus: 'not_in_repo' }),
+        inRepo: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.0' }),
+        inRepoDated: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.0', lastChanged: '2026-01-04 10:00:00' }),
+        inRepoNewerPatch: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.3', repoNewerPatch: true }),
         unpubRepo: saveNote({ saveStatus: 'unpublished_version', currentVersion: '1.3.0', repoVersion: '1.2.0' }),
         unpubNoRepo: saveNote({ saveStatus: 'unpublished_version', currentVersion: '1.3.0' }),
         unpubConverted: saveNote({ saveStatus: 'unpublished_version', isConverted: true, currentVersion: '0.0.0-CONVERTED', repoVersion: '1.2.0' }),
@@ -48,6 +48,17 @@ const r = await sn_atf.evaluate(function () {
     out.statusFailed = statusHtml({ label: 'Failed', note: 'x<y' })
     out.statusLink = statusHtml({ label: 'Complete', note: 'Open', href: 'a.do?x=1&y=2' })
     out.statusUnknown = statusHtml({ label: 'Mystery' })
+    // A failed Publish Application job whose App Repo upload step finished, as left by a later source control failure
+    var failedJob = { state: '3', message: 'This operation failed', result: JSON.stringify({ 'error.message': 'Repository authentication failed' }) }
+    var uploadDone = { state: '2', message: 'Success!', result: JSON.stringify({ appLink: '', appName: 'REPOAPP0000000001' }) }
+    var uploadFailed = { state: '3', message: 'This operation failed', result: '' }
+    out.outcome = {
+        uploadDone: publishOutcome(failedJob, [uploadDone]),
+        uploadFailed: publishOutcome(failedJob, [uploadFailed]),
+        noChildren: publishOutcome({ state: '3', message: 'This operation failed', result: '' }, []),
+        badResult: publishOutcome({ state: '4', message: 'Cancelled', result: 'not json' }, null),
+        doneWithoutRepoRecord: publishOutcome(failedJob, [{ state: '2', message: 'Application packaged successfully', result: '' }])
+    }
     out.tabParam = getUrlParam('sysparm_tab')
     out.noParam = getUrlParam('sysparm_nothing')
     return JSON.stringify(out)
@@ -72,17 +83,24 @@ expect(o.url).toContain("sys_created_on<=javascript:gs.dateGenerate('2026-01-05'
 expect(o.url).toContain("sys_created_on>=javascript:gs.dateGenerate('2026-01-05','09:03:02')")
 
 // save status notes
-expect(o.note.inRepo).toBe('No publish record on this instance.')
-expect(o.note.inRepoDated).toBe('No publish record on this instance. Last change 2026-01-04.')
-expect(o.note.notInRepo).toBe('Never published to the App Repo.')
-expect(o.note.unpubRepo).toBe('Version 1.3.0 is newer than App Repo 1.2.0.')
-expect(o.note.unpubNoRepo).toBe('Version 1.3.0 is not in the App Repo yet.')
+expect(o.note.inRepo).toBe('App Repo has 1.2.0. No publish record on this instance.')
+expect(o.note.inRepoDated).toBe('App Repo has 1.2.0. No publish record on this instance. Last change 2026-01-04.')
+expect(o.note.inRepoNewerPatch).toBe('App Repo has 1.2.3, a later patch than 1.2.0. No publish record on this instance.')
+expect(o.note.unpubRepo).toBe('Version 1.3.0 is not in the App Repo. App Repo has 1.2.0.')
+expect(o.note.unpubNoRepo).toBe('Version 1.3.0 is not in the App Repo.')
 expect(o.note.unpubConverted).toBe('A conversion reset the version to 0.0.0-CONVERTED. App Repo has 1.2.0.')
 expect(o.note.changed).toBe('Changed 2026-01-04, published 2026-01-02.')
 expect(o.note.saved).toBe('Published 2026-01-02.')
 expect(o.note.failed).toBe('boom')
 expect(o.note.failedNoDetail).toBe('The App Repo check did not return a result.')
 expect(o.note.other).toBe('')
+
+// a failed publish job counts as published only when its App Repo upload step finished
+expect(o.outcome.uploadDone).toEqual({ published: true, detail: 'Repository authentication failed' })
+expect(o.outcome.uploadFailed).toEqual({ published: false, detail: 'Repository authentication failed' })
+expect(o.outcome.noChildren).toEqual({ published: false, detail: 'This operation failed' })
+expect(o.outcome.badResult).toEqual({ published: false, detail: 'Cancelled' })
+expect(o.outcome.doneWithoutRepoRecord.published).toBe(false)
 
 // row selection and the After Clone target column
 expect(o.selectable).toEqual([true, false, true, true, false])

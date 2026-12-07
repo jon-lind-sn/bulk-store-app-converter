@@ -21,6 +21,10 @@ UiPage({
           @keyframes bac-spin { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
           .bac-spinning { display: inline-block; animation: bac-spin 1s linear infinite; }
           .bac-how summary { cursor: pointer; }
+          .bac-how summary:hover { text-decoration: underline; }
+          .bac-legend { margin-top: 15px; }
+          .bac-legend dt { float: left; clear: left; width: 130px; font-weight: normal; }
+          .bac-legend dd { margin-left: 145px; margin-bottom: 4px; }
           .bac-sub-title { font-size: 18px; }
           .bac-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin: 14px 0 16px; }
           .bac-toolbar .bac-search { width: 220px; }
@@ -54,7 +58,7 @@ UiPage({
             <li>Convert to Store only runs on apps that are saved in App Repo, so it never strands unpublished work.</li>
           </ol>
         </details>
-        <p style="margin-top: 10px;"><a href="https://github.com/jon-lind-sn/bulk-store-app-converter" target="_blank" rel="noopener">Source on GitHub</a></p>
+        <p style="margin-top: 10px;"><a id="bac-source-link" href="https://github.com/jon-lind-sn/bulk-store-app-converter" target="_blank" rel="noopener">Source on GitHub</a></p>
       </div>
     </g:ui_form>
   </j2:if>
@@ -90,6 +94,7 @@ var STATUS_CLASSES = {
     'Converted': 'label-success',
     'Upgraded': 'label-success',
     'Published': 'label-primary',
+    'Published with errors': 'label-warning',
     'Failed': 'label-danger',
     'Skipped': 'label-default'
 };
@@ -97,13 +102,12 @@ var STATUS_CLASSES = {
 var SAVE_LABELS = {
     'saved': ['label-primary', 'Published'],
     'changed': ['label-warning', 'Changed'],
-    'not_in_repo': ['label-danger', 'Not in App Repo'],
     'unpublished_version': ['label-warning', 'Unpublished'],
     'in_repo': ['label-info', 'In App Repo'],
     'check_failed': ['label-default', 'Check failed']
 };
 
-var SAVE_FILTER_ORDER = ['changed', 'unpublished_version', 'not_in_repo', 'in_repo', 'check_failed', 'saved'];
+var SAVE_FILTER_ORDER = ['changed', 'unpublished_version', 'in_repo', 'check_failed', 'saved'];
 
 // One checkbox per save status. With none checked every app shows.
 function saveChipsHtml() {
@@ -114,6 +118,23 @@ function saveChipsHtml() {
             esc(SAVE_LABELS[key][1]) + ' <span class="text-muted" id="chipcount-' + key + '"></span></label> ';
     }
     return html;
+}
+
+var SAVE_LEGEND = {
+    'changed': 'Edited after it was published.',
+    'unpublished_version': 'The App Repo does not have the local version.',
+    'in_repo': 'The App Repo has the local version or a later patch of it, but this instance has no publish record. Edits after that publish cannot be ruled out.',
+    'check_failed': 'The status check could not finish. Use Retry check.',
+    'saved': 'The App Repo has this version and nothing changed after it was published.'
+};
+
+function legendHtml() {
+    var html = '<dl id="legend-save" class="bac-legend">';
+    for (var i = 0; i < SAVE_FILTER_ORDER.length; i++) {
+        var key = SAVE_FILTER_ORDER[i];
+        html += '<dt><span class="label ' + SAVE_LABELS[key][0] + '">' + esc(SAVE_LABELS[key][1]) + '</span></dt><dd class="text-muted">' + esc(SAVE_LEGEND[key]) + '</dd>';
+    }
+    return html + '</dl>';
 }
 
 function updateSaveChipCounts() {
@@ -153,16 +174,14 @@ function shortDate(dt) {
 
 function saveNote(s) {
     if (s.saveStatus === 'in_repo') {
-        return 'No publish record on this instance.' + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
-    }
-    if (s.saveStatus === 'not_in_repo') {
-        return 'Never published to the App Repo.';
+        var has = s.repoNewerPatch ? 'App Repo has ' + s.repoVersion + ', a later patch than ' + s.currentVersion + '.' : 'App Repo has ' + s.currentVersion + '.';
+        return has + ' No publish record on this instance.' + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
     }
     if (s.saveStatus === 'unpublished_version') {
         if (s.isConverted) {
-            return 'A conversion reset the version to ' + s.currentVersion + '. ' + (s.repoVersion ? 'App Repo has ' + s.repoVersion + '.' : 'The App Repo has an earlier version.');
+            return 'A conversion reset the version to ' + s.currentVersion + '. ' + (s.repoVersion ? 'App Repo has ' + s.repoVersion + '.' : 'No App Repo version was found.');
         }
-        return 'Version ' + s.currentVersion + (s.repoVersion ? ' is newer than App Repo ' + s.repoVersion + '.' : ' is not in the App Repo yet.');
+        return 'Version ' + s.currentVersion + ' is not in the App Repo.' + (s.repoVersion ? ' App Repo has ' + s.repoVersion + '.' : '');
     }
     if (s.saveStatus === 'changed') {
         return 'Changed ' + shortDate(s.lastChanged) + ', published ' + shortDate(s.lastPublished) + '.';
@@ -305,7 +324,7 @@ function switchApplication(appId, callback) {
 function pollTracker(trackerId, onComplete, onFailed) {
     var interval = setInterval(function() {
         var xhr = new XMLHttpRequest();
-        xhr.open('GET', '/api/now/table/sys_execution_tracker?sysparm_query=sys_id=' + trackerId + '&sysparm_fields=state,percent_complete,message', true);
+        xhr.open('GET', '/api/now/table/sys_execution_tracker?sysparm_query=sys_id=' + trackerId + '&sysparm_fields=state,percent_complete,message,result', true);
         xhr.setRequestHeader('X-UserToken', window.g_ck);
         xhr.setRequestHeader('Accept', 'application/json');
         xhr.onreadystatechange = function() {
@@ -333,6 +352,45 @@ function pollTracker(trackerId, onComplete, onFailed) {
     return function() { clearInterval(interval); };
 }
 
+// Reads the direct child trackers of a tracker. Calls done(children), with an empty list when the read fails.
+function readChildTrackers(trackerId, done) {
+    var xhr = new XMLHttpRequest();
+    xhr.open('GET', '/api/now/table/sys_execution_tracker?sysparm_query=parent=' + trackerId + '&sysparm_fields=name,state,message,result', true);
+    xhr.setRequestHeader('X-UserToken', window.g_ck);
+    xhr.setRequestHeader('Accept', 'application/json');
+    xhr.onreadystatechange = function() {
+        if (xhr.readyState !== 4) { return; }
+        var children = [];
+        if (xhr.status === 200) {
+            try { children = JSON.parse(xhr.responseText).result || []; } catch (e) { children = []; }
+        }
+        done(children);
+    };
+    xhr.send();
+}
+
+// The publish job and its direct steps, where the platform keeps the error (result field) of a failed publish.
+function trackerListUrl(trackerId) {
+    return 'sys_execution_tracker_list.do?sysparm_query=' + encodeURIComponent('sys_id=' + trackerId + '^ORparent=' + trackerId) + '&sysparm_view=';
+}
+
+function parseTrackerResult(tracker) {
+    try { return JSON.parse((tracker && tracker.result) || '{}') || {}; } catch (e) { return {}; }
+}
+
+// What a failed Publish Application tracker means. The platform job can fail after its App Repo upload succeeded, for example
+// in the source control step of an app linked to a git repository. The upload step is the child tracker that finished (state 2)
+// with the new repo record in result.appName. Returns { published, detail }, where detail is the job's error message.
+function publishOutcome(tracker, children) {
+    var res = parseTrackerResult(tracker);
+    var detail = res['error.message'] || (tracker && tracker.message) || '';
+    var published = false;
+    for (var i = 0; i < (children || []).length; i++) {
+        if (children[i].state === '2' && parseTrackerResult(children[i]).appName) { published = true; }
+    }
+    return { published: published, detail: detail };
+}
+
 /* ---------- row status ---------- */
 
 function statusHtml(st) {
@@ -340,7 +398,9 @@ function statusHtml(st) {
     var html = '<span class="label ' + (STATUS_CLASSES[st.label] || 'label-default') + '">' + esc(st.label) + '</span>';
     if (st.note) {
         html += '<div class="text-muted" style="font-size: 90%;">';
-        if (st.href) {
+        if (st.href && st.linkText) {
+            html += esc(st.note) + ' <a href="' + esc(st.href) + '" target="_blank">' + esc(st.linkText) + '</a>';
+        } else if (st.href) {
             html += '<a href="' + esc(st.href) + '" target="_blank">' + esc(st.note) + '</a>';
         } else {
             html += esc(st.note);
@@ -368,8 +428,8 @@ function runRowClass(tab, sysId) {
     return ' bac-in-run' + (st && ACTIVE_LABELS[st.label] ? ' bac-active' : '');
 }
 
-function setRowStatus(tab, sysId, label, note, href) {
-    BAC.status[tab][sysId] = { label: label, note: note || '', href: href || '' };
+function setRowStatus(tab, sysId, label, note, href, linkText) {
+    BAC.status[tab][sysId] = { label: label, note: note || '', href: href || '', linkText: linkText || '' };
     markRunRow(tab, sysId, label);
     if (tab === 'save') {
         var saveCell = byId('save-' + sysId);
@@ -466,15 +526,6 @@ function targetHtml(tab, app) {
     return esc(app.version) + ' &rarr; ' + esc(s.nextVersion);
 }
 
-// Before Clone only: the highest version the App Repo holds for the app.
-function publishedHtml(app) {
-    var s = BAC.saveState[app.sys_id];
-    if (!s) { return '<span class="text-muted">...</span>'; }
-    if (s.saveStatus === 'check_failed') { return '<span class="text-muted">&mdash;</span>'; }
-    if (s.saveStatus === 'not_in_repo') { return '<span class="text-muted">None</span>'; }
-    return s.repoVersion ? esc(s.repoVersion) : '<span class="text-muted">&mdash;</span>';
-}
-
 function pad2(n) {
     return (n < 10 ? '0' : '') + n;
 }
@@ -532,7 +583,6 @@ function rowHtml(tab, app) {
         '<br/><span class="text-muted">' + esc(app.scope) + '</span>' +
         ' <a href="sys_scope.do?sys_id=' + app.sys_id + '" target="_blank" title="Open record"><span class="glyphicon glyphicon-new-window"></span></a></td>' +
         '<td id="installed-' + tab + '-' + app.sys_id + '">' + esc(app.version) + '</td>' +
-        (tab === 'save' ? '<td id="published-' + app.sys_id + '">' + publishedHtml(app) + '</td>' : '') +
         '<td id="target-' + tab + '-' + app.sys_id + '">' + targetHtml(tab, app) + '</td>';
     if (tab === 'save') {
         html += '<td id="save-' + app.sys_id + '">' + saveCellHtml(app) + '</td></tr>';
@@ -561,7 +611,7 @@ function renderTable(tab) {
     }
     var html = '<table id="tbl-' + tab + '" class="table table-condensed table-hover bac-table' + (BAC.run.tab === tab ? ' bac-running' : '') + '"><thead><tr>' +
         '<th style="width: 30px;"><input type="checkbox" class="bac-all" data-tab="' + tab + '"' + (allChecked ? ' checked="checked"' : '') + ' title="Check all visible"/></th>' +
-        '<th>App</th><th>Local Version</th>' + (tab === 'save' ? '<th>Published Version</th>' : '') + '<th>Target Version</th>' +
+        '<th>App</th><th>Local Version</th><th>Target Version</th>' +
         '<th>Status</th></tr></thead><tbody>';
     for (var i = 0; i < vis.length; i++) {
         html += rowHtml(tab, vis[i]);
@@ -682,6 +732,7 @@ function paneHtml(tab) {
             '</div>';
     }
     html += '<div id="table-' + tab + '"></div>';
+    if (tab === 'save') { html += legendHtml(); }
     return html;
 }
 
@@ -756,8 +807,6 @@ function loadSaveStateNext(pending, index) {
         if (cell) { cell.innerHTML = saveCellHtml(app); }
         var target = byId('target-save-' + app.sys_id);
         if (target) { target.innerHTML = targetHtml('save', app); }
-        var published = byId('published-' + app.sys_id);
-        if (published) { published.innerHTML = publishedHtml(app); }
         renderBanner();
         loadSaveStateNext(pending, index + 1);
     });
@@ -1054,11 +1103,38 @@ function nextMinorVersion(version) {
 }
 
 function startPublish(appId, info, run, onDone) {
-    function fail(detail) {
+    // A failed publish may still have changed the app (the platform can raise the version before a later step fails),
+    // so nothing about it is assumed: its save status is dropped and checked again when the list reloads.
+    // trackerId, when known, adds a link to the publish job and its steps.
+    function fail(detail, trackerId) {
         run.failed++;
-        setRowStatus('save', appId, 'Failed', info.appName + ': publish failed. Version on record: ' + info.currentVersion +
-            '. Last attempted version: ' + info.nextVersion + '.' + (detail ? ' ' + detail : ''));
+        setRowStatus('save', appId, 'Failed', info.appName + ': publish failed. Version before the publish: ' + info.currentVersion +
+            '. Attempted version: ' + info.nextVersion + '.' + (detail ? ' ' + detail : '') + ' The status is checked again after the run.',
+            trackerId ? trackerListUrl(trackerId) : '', trackerId ? 'Publish job details' : '');
+        delete BAC.saveState[appId];
         onDone();
+    }
+
+    // laterError: the App Repo upload succeeded but a later step of the platform job failed. The row keeps that error on screen,
+    // and the app's save status is checked again after the run, because the later step may have left the app partly updated.
+    function markPublished(laterError, trackerId) {
+        run.published++;
+        var app = findApp('save', appId);
+        if (laterError) {
+            setRowStatus('save', appId, 'Published with errors', 'Published v' + info.nextVersion + ' (was v' + info.currentVersion +
+                '). The App Repo upload succeeded, but a later platform step failed: ' + laterError, trackerListUrl(trackerId), 'Publish job details');
+            delete BAC.saveState[appId];
+        } else {
+            setRowStatus('save', appId, 'Published', 'Published v' + info.nextVersion + ' (was v' + info.currentVersion + ')');
+            BAC.saveState[appId] = { saveStatus: 'saved', estimated: true, nextVersion: nextMinorVersion(info.nextVersion), currentVersion: info.nextVersion, repoVersion: info.nextVersion };
+            if (app) { app.version = info.nextVersion; }
+            var cell = byId('save-' + appId);
+            if (cell && app) { cell.innerHTML = saveCellHtml(app); }
+        }
+        renderBanner();
+        callConsole('recordPublish', { sysparm_sys_id: appId }, function() {
+            onDone();
+        });
     }
 
     var ga = new GlideAjax('sn_appauthor.ScopedAppUploaderAJAX');
@@ -1076,19 +1152,17 @@ function startPublish(appId, info, run, onDone) {
         var trackerId = answer ? answer.trim() : '';
         if (/^[0-9a-f]{32}$/i.test(trackerId)) {
             pollTracker(trackerId, function() {
-                run.published++;
-                setRowStatus('save', appId, 'Published', 'Published v' + info.nextVersion + ' (was v' + info.currentVersion + ')');
-                BAC.saveState[appId] = { saveStatus: 'saved', estimated: true, nextVersion: nextMinorVersion(info.nextVersion), currentVersion: info.nextVersion, repoVersion: info.nextVersion };
-                var app = findApp('save', appId);
-                if (app) { app.version = info.nextVersion; }
-                var cell = byId('save-' + appId);
-                if (cell && app) { cell.innerHTML = saveCellHtml(app); }
-                renderBanner();
-                callConsole('recordPublish', { sysparm_sys_id: appId }, function() {
-                    onDone();
-                });
+                markPublished('', trackerId);
             }, function(tracker) {
-                fail(tracker && tracker.message ? 'Tracker said: ' + tracker.message : '');
+                if (!tracker) { fail('The publish job could not be read.', trackerId); return; }
+                readChildTrackers(trackerId, function(children) {
+                    var outcome = publishOutcome(tracker, children);
+                    if (outcome.published) {
+                        markPublished(outcome.detail || 'no error text was recorded', trackerId);
+                    } else {
+                        fail(outcome.detail ? 'The platform said: ' + outcome.detail : '', trackerId);
+                    }
+                });
             });
         } else {
             fail(trackerId ? 'Unexpected response from uploader: ' + trackerId : 'The uploader did not return a progress tracker.');
@@ -1269,6 +1343,10 @@ function getUrlParam(name) {
 }
 
 function initPage() {
+    // Make "How it works" look like the Source on GitHub link beside it.
+    var how = document.querySelector('.bac-how summary');
+    var src = byId('bac-source-link');
+    if (how && src) { how.style.color = window.getComputedStyle(src).color; }
     var root = byId('bac-root');
     if (!root) { return; }
     byId('pane-save').innerHTML = paneHtml('save');

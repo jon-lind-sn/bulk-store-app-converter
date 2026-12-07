@@ -26,7 +26,7 @@ await sn_atf.evaluate(function () {
     BAC.saveState = {
         atf_a: { ok: true, saveStatus: 'saved', repoVersion: '1.0.0', nextVersion: '', lastPublished: '2026-01-05 10:00:00', lastChanged: '2026-01-01 10:00:00' },
         atf_b: { ok: true, saveStatus: 'changed', repoVersion: '2.1.0', nextVersion: '2.2.0', lastPublished: '2026-01-02 10:00:00', lastChanged: '2026-01-04 10:00:00' },
-        atf_c: { ok: true, saveStatus: 'not_in_repo', nextVersion: '1.1.0' }
+        atf_c: { ok: true, saveStatus: 'unpublished_version', currentVersion: '1.0.0', nextVersion: '1.1.0' }
     }
     BAC.status.save = {}
     BAC.checked.save = {}
@@ -47,10 +47,10 @@ const text = function (sel) { return screen.queryAllBySelector(sel)[0].textConte
 
 // All three rows show, with their versions and save status
 await waitFor(() => expect(names()).toEqual(['Alpha App', 'Beta App', 'Gamma Tool']))
+expect(screen.queryAllBySelector('#legend-save .label').length).toBe(5)
+expect(text('#legend-save')).toContain('no publish record')
 expect(text('#installed-save-atf_b')).toBe('2.1.0')
-expect(text('#published-save-atf_a')).toBe('1.0.0')
-expect(text('#published-save-atf_b')).toBe('2.1.0')
-expect(text('#published-save-atf_c')).toBe('None')
+expect(screen.queryAllBySelector('#tbl-save th').map(function (el) { return el.textContent })).not.toContain('Published Version')
 expect(text('#target-save-atf_a')).toBe('1.0.0')
 expect(text('#target-save-atf_b')).toMatch(/^2\.1\.0\s*\S\s*2\.2\.0$/)
 expect(text('#save-atf_a')).toContain('Published')
@@ -58,8 +58,8 @@ expect(text('#save-atf_a')).toContain('Published 2026-01-05.')
 expect(text('#save-atf_b')).toContain('Changed')
 expect(text('#save-atf_b')).toContain('Changed 2026-01-04, published 2026-01-02.')
 expect(text('#save-atf_b')).toContain('Recent changes')
-expect(text('#save-atf_c')).toContain('Not in App Repo')
-expect(text('#save-atf_c')).toContain('Never published to the App Repo.')
+expect(text('#save-atf_c')).toContain('Unpublished')
+expect(text('#save-atf_c')).toContain('Version 1.0.0 is not in the App Repo.')
 expect(text('#save-atf_c')).not.toContain('Recent changes')
 
 // Search matches name, scope and version, ignoring case
@@ -91,15 +91,15 @@ await waitFor(() => expect(names()).toEqual(['Beta App', 'Gamma Tool']))
 expect(text('#chipcount-needs')).toBe('(2)')
 
 // A status chip narrows further, and the banner counts what the filters hide
-await user.click(await screen.findBySelector('input[data-status="not_in_repo"]'))
+await user.click(await screen.findBySelector('input[data-status="unpublished_version"]'))
 await waitFor(() => expect(names()).toEqual(['Gamma Tool']))
-expect(text('#chipcount-not_in_repo')).toBe('(1)')
+expect(text('#chipcount-unpublished_version')).toBe('(1)')
 expect(text('#banner-save')).toContain('2 apps may have work that has not been saved yet')
 expect(text('#banner-save')).toContain('(1 hidden by filters)')
 
 // Clear the filters
 await user.click(await screen.findBySelector('input[data-chip="needs"]'))
-await user.click(await screen.findBySelector('input[data-status="not_in_repo"]'))
+await user.click(await screen.findBySelector('input[data-status="unpublished_version"]'))
 await waitFor(() => expect(names().length).toBe(3))
 
 // Checking the published app turns Convert to Store on, because it is saved in the App Repo
@@ -116,3 +116,45 @@ await waitFor(() => expect(text('#count-save')).toBe('0 selected'))
 await waitFor(() => expect(publish).toBeDisabled())
 expect(publish).toHaveAttribute('title', 'Check at least one app.')
 expect(toStore).toBeDisabled()
+
+// A publish whose platform job fails assumes nothing: no version bump and no saved status, and the row links to the job.
+// The platform calls are stubbed, so nothing is published. A job that failed after its App Repo upload finished shows
+// Published with errors, keeps the platform's error on screen and is also checked again.
+const pub = JSON.parse(await sn_atf.evaluate(function () {
+    var saved = { GlideAjax: window.GlideAjax, pollTracker: pollTracker, readChildTrackers: readChildTrackers, callConsole: callConsole }
+    var children = []
+    window.GlideAjax = function () { this.addParam = function () {}; this.getXMLAnswer = function (cb) { cb('0123456789abcdef0123456789abcdef') } }
+    pollTracker = function (id, onComplete, onFailed) { onFailed({ state: '3', message: 'This operation failed', result: JSON.stringify({ 'error.message': 'Repository authentication failed' }) }) }
+    readChildTrackers = function (id, done) { done(children) }
+    callConsole = function (name, params, cb) { cb() }
+    var out = {}
+    try {
+        var run = { published: 0, failed: 0 }
+        startPublish('atf_b', { appName: 'Beta App', currentVersion: '2.1.0', nextVersion: '2.2.0' }, run, function () {})
+        out.failed = { run: run, hasState: !!BAC.saveState.atf_b, version: findApp('save', 'atf_b').version, status: BAC.status.save.atf_b }
+        children = [{ state: '2', message: 'Success!', result: JSON.stringify({ appName: 'REPOAPP0000000001' }) }]
+        var run2 = { published: 0, failed: 0 }
+        startPublish('atf_c', { appName: 'Gamma Tool', currentVersion: '1.0.0', nextVersion: '1.1.0' }, run2, function () {})
+        out.later = { run: run2, hasState: !!BAC.saveState.atf_c, version: findApp('save', 'atf_c').version, status: BAC.status.save.atf_c }
+    } finally {
+        window.GlideAjax = saved.GlideAjax
+        pollTracker = saved.pollTracker
+        readChildTrackers = saved.readChildTrackers
+        callConsole = saved.callConsole
+    }
+    return JSON.stringify(out)
+}))
+expect(pub.failed.run).toEqual({ published: 0, failed: 1 })
+expect(pub.failed.hasState).toBe(false)
+expect(pub.failed.version).toBe('2.1.0')
+expect(pub.failed.status.label).toBe('Failed')
+expect(pub.failed.status.note).toContain('Version before the publish: 2.1.0. Attempted version: 2.2.0.')
+expect(pub.failed.status.note).toContain('The platform said: Repository authentication failed')
+expect(pub.failed.status.linkText).toBe('Publish job details')
+expect(decodeURIComponent(pub.failed.status.href)).toContain('sys_execution_tracker_list.do?sysparm_query=sys_id=0123456789abcdef0123456789abcdef^ORparent=0123456789abcdef0123456789abcdef')
+expect(pub.later.run).toEqual({ published: 1, failed: 0 })
+expect(pub.later.hasState).toBe(false)
+expect(pub.later.version).toBe('1.0.0')
+expect(pub.later.status.label).toBe('Published with errors')
+expect(pub.later.status.linkText).toBe('Publish job details')
+expect(pub.later.status.note).toContain('a later platform step failed: Repository authentication failed')
