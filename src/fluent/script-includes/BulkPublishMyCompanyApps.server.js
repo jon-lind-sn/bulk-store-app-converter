@@ -27,14 +27,21 @@ BulkPublishMyCompanyApps.prototype = Object.extendsObject(global.AbstractAjaxPro
         return parts.join('.');
     }
 
+    function isAbove(a, b) {
+        for (var i = 0; i < 3; i++) {
+            if (a[i] !== b[i]) return a[i] > b[i];
+        }
+        return false;
+    }
+
     function isConvertedVersion(version) {
         return /CONVERTED/i.test(String(version || ''));
     }
 
     /**
-     * Finds the next publishable version for an app by minor-bumping until My App Repo accepts it.
-     * verify_version only answers "is this version strictly greater than the latest published?",
-     * so the first allowed candidate is (repo latest + 1 minor) without reading the latest directly.
+     * Finds the next publishable version for an app by minor-bumping until the App Repo accepts it.
+     * localVersion is the version to bump from: the local version, or the App Repo's latest when the save status check found
+     * a later one there. A rejection that names a version ("lesser than L previously uploaded") moves the search past L.
      */
     function findNextPublishableVersion(appId, localVersion) {
         var obtainer = new sn_appauthor.ScopedAppVendorInfoObtainer();
@@ -48,7 +55,10 @@ BulkPublishMyCompanyApps.prototype = Object.extendsObject(global.AbstractAjaxPro
             if (info && info.allowed === true) {
                 return { version: candidateStr };
             }
-            candidate = minorBump(candidate);
+            // "lesser than L previously uploaded" names a version the App Repo has. Jump past it instead of one minor at a time.
+            var named = /lesser than\s+(\d+\.\d+\.\d+)\s+previously uploaded/i.exec(String((info && info.errorMessage) || ''));
+            var namedParts = named ? normalize(named[1]) : null;
+            candidate = namedParts && toVersionString(namedParts) !== candidateStr && isAbove(namedParts, candidate) ? minorBump(namedParts) : minorBump(candidate);
         }
         var repoError = '';
         try {

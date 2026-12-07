@@ -142,54 +142,84 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
     }
 
     /*
-     * What verify_version (obtainDisplayVersionFromAppRepo) answers, as observed on the dev instance: it rejects a version that
-     * the App Repo already has, and a version below the highest patch the repo has in the same major.minor line. It accepts
-     * everything else, including versions below the repo's latest in other lines. So:
-     * 1. Within one major.minor line, "rejected" holds for every patch up to the line's highest, so a search finds that patch.
-     * 2. A rejected version whose next patch is accepted is a version the App Repo has.
-     * 3. An accepted version tells nothing about other lines, so no probe proves the app was never published.
-     * The repo's overall latest version cannot be read this way.
+     * What verify_version (obtainDisplayVersionFromAppRepo) answers, as observed on the dev instance:
+     * 1. "X already exists. Please update the version." when the App Repo has exactly X. This is the only answer that names a held version for sure.
+     * 2. "X major|minor|hotfix version is lesser than L previously uploaded. ..." The App Repo has L, which is above X but not always its latest.
+     * 3. allowed: true otherwise. The App Repo accepts gaps (1.0.9 while it has 1.1.1), so this does not mean X is above its latest.
+     * The latest version is found by walking forward from a held version with exact checks (walkRepo).
      */
-    function repoRejects(obtainer, appId, parts) {
-        var info = obtainer.obtainDisplayVersionFromAppRepo(appId, parts.join('.'), 'false');
-        return !(info && info.allowed === true);
-    }
+    var MAX_REPO_PROBES = 20;
 
     function versionParts(version) {
         var p = String(version || '').split('.');
         return [parseInt(p[0], 10) || 0, parseInt(p[1], 10) || 0, parseInt(p[2], 10) || 0];
     }
 
-    // Highest n >= lo where test(n) is true, given test(lo) is true. Unbounded search, capped at 4096.
-    function highestFrom(lo, test) {
-        var hi = Math.max(lo + 1, lo * 2);
-        while (hi < 4096 && test(hi)) { lo = hi; hi = hi * 2; }
-        if (hi >= 4096) return lo;
-        hi = hi - 1;
-        while (lo < hi) {
-            var mid = Math.floor((lo + hi + 1) / 2);
-            if (test(mid)) { lo = mid; } else { hi = mid - 1; }
+    function compareParts(a, b) {
+        for (var i = 0; i < 3; i++) {
+            if (a[i] !== b[i]) return a[i] < b[i] ? -1 : 1;
         }
-        return lo;
+        return 0;
     }
 
-    // Highest patch the App Repo has in line major.minor, given the repo rejects major.minor.fromPatch. Always a version the repo has (rule 2).
-    function repoHighestPatch(obtainer, appId, major, minor, fromPatch) {
-        var patch = highestFrom(fromPatch, function(n) { return n === fromPatch || repoRejects(obtainer, appId, [major, minor, n]); });
-        return [major, minor, patch].join('.');
+    /** Returns { kind: 'accepted'|'exists'|'lesser'|'unknown', version: L for 'lesser', text }. */
+    function parseRepoAnswer(info) {
+        if (info && info.allowed === true) return { kind: 'accepted', version: '', text: '' };
+        var text = String((info && info.errorMessage) || '');
+        if (/already exists/i.test(text)) return { kind: 'exists', version: '', text: text };
+        var m = /lesser than\s+(\d+\.\d+\.\d+)\s+previously uploaded/i.exec(text);
+        if (m) return { kind: 'lesser', version: m[1], text: text };
+        return { kind: 'unknown', version: '', text: text };
+    }
+
+    function repoProbe(ctx, parts) {
+        ctx.probes++;
+        var answer = parseRepoAnswer(ctx.obtainer.obtainDisplayVersionFromAppRepo(ctx.appId, parts.join('.'), 'false'));
+        if (answer.kind === 'unknown') {
+            throw new Error('The App Repo gave an unexpected answer for version ' + parts.join('.') + ': ' + (answer.text || '(empty)'));
+        }
+        return answer;
     }
 
     /**
-     * For a converted app (0.0.0-CONVERTED): looks for some version the App Repo has. Walks the first line of each major
-     * (major.0) and then the minors of the highest major found. Returns '' when none is found, which does not prove the app
-     * is absent (rule 3). A returned version is always one the repo has, but it may not be the repo's latest.
+     * Latest version the App Repo has, walking forward from held, a version it has. Tries the next minor, the next patch and
+     * the next major, moving up on every held or named version. Returns { version, capped }. capped means the probe limit was
+     * hit, so the App Repo may have later versions. A version published after a gap (1.3.0 with no 1.2.0) can be missed.
      */
-    function findRepoVersionForConverted(obtainer, appId) {
-        var major = highestFrom(0, function(n) { return n === 0 || repoRejects(obtainer, appId, [n, 0, 0]); });
-        var minor = highestFrom(0, function(n) { return n === 0 || repoRejects(obtainer, appId, [major, n, 0]); });
-        var found = repoHighestPatch(obtainer, appId, major, minor, 0);
-        // The searches assume their starting points. Confirm the result before reporting it (rule 2).
-        return repoRejects(obtainer, appId, versionParts(found)) ? found : '';
+    function walkRepo(ctx, held) {
+        var h = held.slice();
+        var moved = true;
+        while (moved) {
+            moved = false;
+            var nexts = [[h[0], h[1] + 1, 0], [h[0], h[1], h[2] + 1], [h[0] + 1, 0, 0]];
+            for (var i = 0; i < nexts.length && !moved; i++) {
+                if (ctx.probes >= MAX_REPO_PROBES) return { version: h.join('.'), capped: true };
+                var answer = repoProbe(ctx, nexts[i]);
+                if (answer.kind === 'exists') {
+                    h = nexts[i];
+                    moved = true;
+                } else if (answer.kind === 'lesser' && compareParts(versionParts(answer.version), h) > 0) {
+                    h = versionParts(answer.version);
+                    moved = true;
+                }
+            }
+        }
+        return { version: h.join('.'), capped: false };
+    }
+
+    /** Latest App Repo version for an app whose local version is cur, or '' when none was found. Returns { version, capped }. */
+    function findRepoLatest(ctx, cur, isConverted) {
+        var answer = repoProbe(ctx, cur);
+        if (answer.kind === 'exists') return walkRepo(ctx, cur);
+        if (answer.kind === 'lesser') return walkRepo(ctx, versionParts(answer.version));
+        // Accepted. The App Repo also accepts a version in a line it has (1.0.9 while it has 1.0.5), so check the
+        // start of the line, or of the major for an x.y.0 version. Accepted at 0.0.1 means never published.
+        if (isConverted || (cur[1] === 0 && cur[2] === 0)) return { version: '', capped: false };
+        var lineStart = cur[2] > 0 ? [cur[0], cur[1], 0] : [cur[0], 0, 0];
+        var start = repoProbe(ctx, lineStart);
+        if (start.kind === 'exists') return walkRepo(ctx, lineStart);
+        if (start.kind === 'lesser') return walkRepo(ctx, versionParts(start.version));
+        return { version: '', capped: false };
     }
 
     function getPublishState(appId) {
@@ -208,32 +238,19 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
 
         try {
             step = 'create ScopedAppVendorInfoObtainer';
-            var obtainer = new sn_appauthor.ScopedAppVendorInfoObtainer();
-            var cur = versionParts(result.currentVersion);
-            step = 'ask the App Repo (verify_version) about version ' + result.currentVersion;
-            if (result.isConverted) {
-                // A conversion reset the version, so the local version says nothing about the repo.
-                step = 'look for a version the App Repo has (findRepoVersionForConverted)';
+            var ctx = { obtainer: new sn_appauthor.ScopedAppVendorInfoObtainer(), appId: appId, probes: 0 };
+            // A conversion reset the version, so it says nothing about the App Repo. Start from the lowest version instead.
+            var cur = result.isConverted ? [0, 0, 1] : versionParts(result.currentVersion);
+            step = 'ask the App Repo (verify_version) which versions it has, starting at ' + cur.join('.');
+            var latest = findRepoLatest(ctx, cur, result.isConverted);
+            result.repoVersion = latest.version;
+            result.repoCapped = latest.capped;
+            var cmp = latest.version ? compareParts(versionParts(latest.version), cur) : -1;
+            if (result.isConverted || cmp < 0) {
                 result.saveStatus = 'unpublished_version';
-                result.repoVersion = findRepoVersionForConverted(obtainer, appId);
-            } else if (!repoRejects(obtainer, appId, cur)) {
-                // The repo does not have this version. If it has an earlier patch in the same line, name the highest one.
-                result.saveStatus = 'unpublished_version';
-                if (cur[2] > 0 && repoRejects(obtainer, appId, [cur[0], cur[1], 0])) {
-                    step = 'find the App Repo highest patch below ' + result.currentVersion;
-                    result.repoVersion = repoHighestPatch(obtainer, appId, cur[0], cur[1], 0);
-                }
+            } else if (cmp > 0) {
+                result.saveStatus = 'repo_ahead';
             } else {
-                step = 'ask the App Repo (verify_version) about the patch after ' + result.currentVersion;
-                if (!repoRejects(obtainer, appId, [cur[0], cur[1], cur[2] + 1])) {
-                    // Rule 2: the repo has exactly this version.
-                    result.repoVersion = result.currentVersion;
-                } else {
-                    // The repo has a later patch in this line, so this exact version may or may not be there.
-                    step = 'find the App Repo highest patch above ' + result.currentVersion;
-                    result.repoVersion = repoHighestPatch(obtainer, appId, cur[0], cur[1], cur[2] + 1);
-                    result.repoNewerPatch = true;
-                }
                 step = 'read the latest local change (getLastChanged)';
                 result.lastChanged = getLastChanged(appId);
                 step = 'read the publish record (getLastPublished)';
@@ -265,7 +282,9 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
         }
 
         try {
-            var next = new global.BulkPublishMyCompanyApps().findNextPublishableVersion(appId, result.currentVersion);
+            // The next minor above the App Repo's latest when it is ahead, or when a conversion reset the local version.
+            var base = result.repoVersion && (result.saveStatus === 'repo_ahead' || result.isConverted) ? result.repoVersion : result.currentVersion;
+            var next = new global.BulkPublishMyCompanyApps().findNextPublishableVersion(appId, base);
             result.nextVersion = next.version || '';
             if (!result.nextVersion && next.repoError) result.error = next.repoError;
         } catch (e2) {

@@ -23,18 +23,18 @@ Working notes for agents changing the Bulk Store App Converter. Everything here 
 ## App Repo facts (My Application Repository)
 
 1. The instance's repo is set by `sn_appclient.repository_base_url`. The page only uses the instance's own tables and platform APIs. Do not put the repo host name in UI text.
-2. `sn_appauthor.ScopedAppVendorInfoObtainer.obtainDisplayVersionFromAppRepo(appId, version, 'false')` asks the repo whether a version can be published. It returns `{ allowed: true }` or `{ allowed: false, errorMessage }`. The repo rejects a version that already exists ("X already exists") and a patch release below the highest patch of its own major.minor line ("X hotfix version is lesser than Y previously uploaded"). Anything else is accepted, even when a higher minor or major exists. Example: with 1.0.5, 1.0.6 and 1.1.0 in the repo, 1.0.7, 1.0.9, 1.1.1 and 1.2.0 are accepted; 1.0.0 is a lesser hotfix; 1.0.5, 1.0.6 and 1.1.0 already exist. The answer does not depend on the application picker.
-3. Checks derived from that call (`repoRejects`, `repoHighestPatch` in `BulkAppConsole.server.js`):
-   1. Within one major.minor line, every patch up to the line's highest is rejected, so a search over patches finds the line's highest patch.
-   2. A rejected version whose next patch is accepted is a version the repo has.
-   3. An accepted version says nothing about other lines. No probe proves an app was never published, and the repo's overall latest version cannot be found this way. The page never claims either.
-4. No script API on the instance returns the repo's latest version of a development mode app, so the page shows no "published version" column.
+2. `sn_appauthor.ScopedAppVendorInfoObtainer.obtainDisplayVersionFromAppRepo(appId, version, 'false')` asks the repo whether a version can be published. It returns `{ allowed: true }` or `{ allowed: false, errorMessage }`. The answer does not depend on the application picker. Observed answers:
+   1. "X already exists. Please update the version." The repo has exactly X. This is the only answer that names a held version for sure.
+   2. "X major|minor|hotfix version is lesser than L previously uploaded. Please update the major|minor|hotfix version." The repo has L, which is above X but not always the repo's latest. A new minor line below the latest minor is rejected this way (1.4.1 with 1.6.0 in the repo), and so is a major below the held versions.
+   3. `allowed: true` otherwise. The repo accepts gaps: with 1.0.0 to 1.0.5, 1.1.0 and 1.1.1 in the repo, 1.0.9, 1.1.2, 1.3.0 and 2.0.0 are accepted. So accepted does not mean X is above the latest. Accepted at 0.0.1 means the app was never published.
+3. Latest repo version (`findRepoLatest`, `walkRepo` in `BulkAppConsole.server.js`): find one held version (the local version, a version named by "lesser than", or the start of the local line), then walk forward. Try the next minor, the next patch and the next major, and move up on every "already exists" or higher named version, until none moves. At most 20 calls per app; when the cap is hit the note says "or later". A version published after a gap (1.3.0 with no 1.2.0) can be missed.
+4. No script API on the instance returns the repo's latest version of a development mode app, so the page reads it with the walk above and shows it in the status note.
 5. Local sources that cannot answer "what version of this dev app is in the repo":
    1. `sys_store_app.latest_version`: only exists for store mode apps, filled by the platform repo sync. Bulk upgrade (`BulkUpgradeMyCompanyApps`) compares `version` to it.
    2. `sys_remote_app` and `sys_app_version`: filled by the repo sync, which leaves out apps present as development mode apps.
    3. `sn_appclient_api_v1.do?app_request_type=list_custom_apps`: the local `sys_app` list.
 6. `store_correlation_id` on `sys_app` can be stale or copied from another app. Do not use it as evidence that an app is in the repo.
-7. Next version search (`findNextPublishableVersion`): start at the local version plus one minor and keep bumping the minor until the repo accepts. An app at local 1.0.6 whose repo already holds 1.1.0 gets target 1.2.0.
+7. Next version search (`findNextPublishableVersion`): start one minor above the local version, or above the repo's latest when the status check found a later one there, and keep bumping the minor until the repo accepts. A rejection that names a version ("lesser than L") jumps to one minor above L. An app at local 1.0.6 whose repo already holds 1.1.0 gets target 1.2.0.
 
 ## Publish traces on the instance
 
@@ -49,17 +49,18 @@ Working notes for agents changing the Bulk Store App Converter. Everything here 
 
 Statuses and labels:
 
-1. Unpublished (`unpublished_version`): the repo accepts the current version, so it does not have it. When the repo has an earlier patch in the same line, the note names the highest one: "Version X is not in the App Repo. App Repo has Y." Otherwise: "Version X is not in the App Repo." A converted app (0.0.0-CONVERTED) is always Unpublished; `findRepoVersionForConverted` looks for some version the repo has (each major's .0 line, then the minors of the highest major found), and the note names it or says "No App Repo version was found."
+1. Unpublished (`unpublished_version`): the repo's latest version is below the local one, or the repo has none. The note names the latest when there is one: "Version X is not in the App Repo. App Repo has Y." Otherwise: "Version X is not in the App Repo." A converted app (0.0.0-CONVERTED) is always Unpublished; the walk starts at 0.0.1, and the note names the latest or says "Never published to the App Repo."
 2. Changed (`changed`): the repo has the current version, a `sys_upgrade_plan_item` exists for it, and a local change is newer than it. Local change = newest `sys_metadata.sys_updated_on` (excluding app records and plan items) or newest `sys_update_xml` for the app (excluding `sys_app_%` and `sys_upgrade_plan_item_%`).
 3. Published (`saved`, purple `label-primary`): the repo has the current version and nothing changed after its plan item. Note: "Published <date>." Only this status is unchecked by default.
-4. In App Repo (`in_repo`): the repo rejects the current version and this instance has no plan item for it, so it cannot be known whether anything changed after the publish. If the next patch is accepted the repo has exactly the current version: "App Repo has X." Otherwise the repo has a later patch and the note names it: "App Repo has Y, a later patch than X." Both add "This instance can't tell when it was published, so later changes can't be ruled out.", the last local change date (not a change since publish) and a "Recent changes" link.
-5. Check failed (`check_failed`): retried once automatically, then shows a verbose error with "Retry check" (or "Reload list" when the app left development mode). Stays checked.
-6. "Recent changes" link appears only for Changed, In App Repo and Check failed.
+4. In App Repo (`in_repo`): the repo's latest is the local version and this instance has no plan item for it, so it cannot be known whether anything changed after the publish. Note: "App Repo has X." plus the last local change date (not a change since publish) and a "Recent changes" link.
+5. App Repo ahead (`repo_ahead`): the repo's latest is above the local version, for example after a publish from another instance or from the App Repo page. Note: "App Repo has Y. Run now-sdk transform to sync the local version." The target version is one minor above Y.
+6. Check failed (`check_failed`): retried once automatically, then shows a verbose error with "Retry check" (or "Reload list" when the app left development mode). Stays checked.
+7. "Recent changes" link appears only for Changed, In App Repo and Check failed.
 
 Page behavior:
 
 1. Default selection is every app that is not Published. Needs publishing is the same set as a filter. No filter chip starts ticked, so every app shows; the chips never change on their own.
-2. Filters: search box, "Needs publishing" with count, then one checkbox per status with counts (Changed, Unpublished, In App Repo, Published). With no status ticked every app shows. Check failed has a checkbox only while at least one app is in that state, and it clears itself when the count returns to 0.
+2. Filters: search box, "Needs publishing" with count, then one checkbox per status with counts (Changed, Unpublished, App Repo ahead, In App Repo, Published). With no status ticked every app shows. Check failed has a checkbox only while at least one app is in that state, and it clears itself when the count returns to 0.
 3. Banner: "N apps may have work that has not been saved yet and are good candidates for publishing before cloning." When none are left: "All dev apps are published to the App Repo. Safe to clone."
 4. One Status column. During a run the run state (Pending, Publishing, Failed, Skipped) replaces the save status in the cell.
 5. After a publish run the list reloads and the published apps come back unchecked. Other selections are kept. The target column for a published app shows `<current> to <next>` (next minor above the published version).

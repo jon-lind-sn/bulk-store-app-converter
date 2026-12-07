@@ -22,7 +22,9 @@ const r = await sn_atf.evaluate(function () {
     out.note = {
         inRepo: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.0' }),
         inRepoDated: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.0', lastChanged: '2026-01-04 10:00:00' }),
-        inRepoNewerPatch: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.3', repoNewerPatch: true }),
+        repoAhead: saveNote({ saveStatus: 'repo_ahead', currentVersion: '1.2.0', repoVersion: '1.4.0' }),
+        repoAheadCapped: saveNote({ saveStatus: 'repo_ahead', currentVersion: '1.2.0', repoVersion: '1.9.0', repoCapped: true }),
+        unpubConvertedNone: saveNote({ saveStatus: 'unpublished_version', isConverted: true, currentVersion: '0.0.0-CONVERTED' }),
         unpubRepo: saveNote({ saveStatus: 'unpublished_version', currentVersion: '1.3.0', repoVersion: '1.2.0' }),
         unpubNoRepo: saveNote({ saveStatus: 'unpublished_version', currentVersion: '1.3.0' }),
         unpubConverted: saveNote({ saveStatus: 'unpublished_version', isConverted: true, currentVersion: '0.0.0-CONVERTED', repoVersion: '1.2.0' }),
@@ -88,9 +90,11 @@ expect(o.url).toContain("sys_created_on<=javascript:gs.dateGenerate('2026-01-05'
 expect(o.url).toContain("sys_created_on>=javascript:gs.dateGenerate('2026-01-05','09:03:02')")
 
 // save status notes
-expect(o.note.inRepo).toBe("App Repo has 1.2.0. This instance can't tell when it was published, so later changes can't be ruled out.")
-expect(o.note.inRepoDated).toBe("App Repo has 1.2.0. This instance can't tell when it was published, so later changes can't be ruled out. Last change 2026-01-04.")
-expect(o.note.inRepoNewerPatch).toBe("App Repo has 1.2.3, a later patch than 1.2.0. This instance can't tell when it was published, so later changes can't be ruled out.")
+expect(o.note.inRepo).toBe('App Repo has 1.2.0.')
+expect(o.note.inRepoDated).toBe('App Repo has 1.2.0. Last change 2026-01-04.')
+expect(o.note.repoAhead).toBe('App Repo has 1.4.0. Run now-sdk transform to sync the local version.')
+expect(o.note.repoAheadCapped).toBe('App Repo has 1.9.0 or later. Run now-sdk transform to sync the local version.')
+expect(o.note.unpubConvertedNone).toBe('A conversion reset the version to 0.0.0-CONVERTED. Never published to the App Repo.')
 expect(o.note.unpubRepo).toBe('Version 1.3.0 is not in the App Repo. App Repo has 1.2.0.')
 expect(o.note.unpubNoRepo).toBe('Version 1.3.0 is not in the App Repo.')
 expect(o.note.unpubConverted).toBe('A conversion reset the version to 0.0.0-CONVERTED. App Repo has 1.2.0.')

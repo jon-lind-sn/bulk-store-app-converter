@@ -102,11 +102,12 @@ var SAVE_LABELS = {
     'saved': ['label-primary', 'Published'],
     'changed': ['label-warning', 'Changed'],
     'unpublished_version': ['label-warning', 'Unpublished'],
+    'repo_ahead': ['label-warning', 'App Repo ahead'],
     'in_repo': ['label-info', 'In App Repo'],
     'check_failed': ['label-default', 'Check failed']
 };
 
-var SAVE_FILTER_ORDER = ['changed', 'unpublished_version', 'in_repo', 'check_failed', 'saved'];
+var SAVE_FILTER_ORDER = ['changed', 'unpublished_version', 'repo_ahead', 'in_repo', 'check_failed', 'saved'];
 
 // One checkbox per save status. With none checked every app shows.
 function saveChipsHtml() {
@@ -122,7 +123,8 @@ function saveChipsHtml() {
 var SAVE_LEGEND = {
     'changed': 'Edited after it was published.',
     'unpublished_version': 'The App Repo does not have the local version.',
-    'in_repo': "The App Repo has the local version or a later patch of it. This instance can't tell when it was published, so changes made after that can't be ruled out.",
+    'repo_ahead': 'The App Repo has a later version than the local one.',
+    'in_repo': 'The App Repo has the local version. This instance has no record of when it was published.',
     'check_failed': 'The status check could not finish. Use Retry check.',
     'saved': 'The App Repo has this version and nothing changed after it was published.'
 };
@@ -172,15 +174,18 @@ function shortDate(dt) {
 }
 
 function saveNote(s) {
+    var repoHas = s.repoVersion ? 'App Repo has ' + s.repoVersion + (s.repoCapped ? ' or later.' : '.') : '';
     if (s.saveStatus === 'in_repo') {
-        var has = s.repoNewerPatch ? 'App Repo has ' + s.repoVersion + ', a later patch than ' + s.currentVersion + '.' : 'App Repo has ' + s.currentVersion + '.';
-        return has + " This instance can't tell when it was published, so later changes can't be ruled out." + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
+        return 'App Repo has ' + s.currentVersion + '.' + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
+    }
+    if (s.saveStatus === 'repo_ahead') {
+        return repoHas + ' Run now-sdk transform to sync the local version.';
     }
     if (s.saveStatus === 'unpublished_version') {
         if (s.isConverted) {
-            return 'A conversion reset the version to ' + s.currentVersion + '. ' + (s.repoVersion ? 'App Repo has ' + s.repoVersion + '.' : 'No App Repo version was found.');
+            return 'A conversion reset the version to ' + s.currentVersion + '. ' + (repoHas || 'Never published to the App Repo.');
         }
-        return 'Version ' + s.currentVersion + ' is not in the App Repo.' + (s.repoVersion ? ' App Repo has ' + s.repoVersion + '.' : '');
+        return 'Version ' + s.currentVersion + ' is not in the App Repo.' + (repoHas ? ' ' + repoHas : '');
     }
     if (s.saveStatus === 'changed') {
         return 'Changed ' + shortDate(s.lastChanged) + ', published ' + shortDate(s.lastPublished) + '.';
