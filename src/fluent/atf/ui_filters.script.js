@@ -117,25 +117,25 @@ await waitFor(() => expect(publish).toBeDisabled())
 expect(publish).toHaveAttribute('title', 'Check at least one app.')
 expect(toStore).toBeDisabled()
 
-// A publish whose platform job fails assumes nothing: no version bump and no saved status, and the row links to the job.
-// The platform calls are stubbed, so nothing is published. A job that failed after its App Repo upload finished shows
-// Published with errors, keeps the platform's error on screen and is also checked again.
+// A publish whose App Repo upload fails assumes nothing: no version bump and no saved status, and the row links to the job.
+// A job that failed only at the git push after its App Repo upload finished is a success: Published, with a short git warning
+// and links. The platform calls are stubbed, so nothing is published.
 const pub = JSON.parse(await sn_atf.evaluate(function () {
     var saved = { GlideAjax: window.GlideAjax, pollTracker: pollTracker, readChildTrackers: readChildTrackers, callConsole: callConsole }
     var children = []
     window.GlideAjax = function () { this.addParam = function () {}; this.getXMLAnswer = function (cb) { cb('0123456789abcdef0123456789abcdef') } }
-    pollTracker = function (id, onComplete, onFailed) { onFailed({ state: '3', message: 'This operation failed', result: JSON.stringify({ 'error.message': 'Repository authentication failed' }) }) }
+    pollTracker = function (id, onComplete, onFailed) { onFailed({ state: '3', message: 'This operation failed', result: JSON.stringify({ 'error.message': 'Repository authentication failed', 'error.code': '1001' }) }) }
     readChildTrackers = function (id, done) { done(children) }
     callConsole = function (name, params, cb) { cb() }
     var out = {}
     try {
-        var run = { published: 0, failed: 0 }
+        var run = { published: 0, failed: 0, publishedIds: [] }
         startPublish('atf_b', { appName: 'Beta App', currentVersion: '2.1.0', nextVersion: '2.2.0' }, run, function () {})
         out.failed = { run: run, hasState: !!BAC.saveState.atf_b, version: findApp('save', 'atf_b').version, status: BAC.status.save.atf_b }
         children = [{ state: '2', message: 'Success!', result: JSON.stringify({ appName: 'REPOAPP0000000001' }) }]
-        var run2 = { published: 0, failed: 0 }
+        var run2 = { published: 0, failed: 0, publishedIds: [] }
         startPublish('atf_c', { appName: 'Gamma Tool', currentVersion: '1.0.0', nextVersion: '1.1.0' }, run2, function () {})
-        out.later = { run: run2, hasState: !!BAC.saveState.atf_c, version: findApp('save', 'atf_c').version, status: BAC.status.save.atf_c }
+        out.later = { run: run2, state: BAC.saveState.atf_c && BAC.saveState.atf_c.saveStatus, version: findApp('save', 'atf_c').version, status: BAC.status.save.atf_c, cell: document.getElementById('save-atf_c').textContent.replace(/\s+/g, ' ').trim() }
     } finally {
         window.GlideAjax = saved.GlideAjax
         pollTracker = saved.pollTracker
@@ -144,7 +144,7 @@ const pub = JSON.parse(await sn_atf.evaluate(function () {
     }
     return JSON.stringify(out)
 }))
-expect(pub.failed.run).toEqual({ published: 0, failed: 1 })
+expect(pub.failed.run).toEqual({ published: 0, failed: 1, publishedIds: [] })
 expect(pub.failed.hasState).toBe(false)
 expect(pub.failed.version).toBe('2.1.0')
 expect(pub.failed.status.label).toBe('Failed')
@@ -152,9 +152,10 @@ expect(pub.failed.status.note).toContain('Version before the publish: 2.1.0. Att
 expect(pub.failed.status.note).toContain('The platform said: Repository authentication failed')
 expect(pub.failed.status.linkText).toBe('Publish job details')
 expect(decodeURIComponent(pub.failed.status.href)).toContain('sys_execution_tracker_list.do?sysparm_query=sys_id=0123456789abcdef0123456789abcdef^ORparent=0123456789abcdef0123456789abcdef')
-expect(pub.later.run).toEqual({ published: 1, failed: 0 })
-expect(pub.later.hasState).toBe(false)
-expect(pub.later.version).toBe('1.0.0')
-expect(pub.later.status.label).toBe('Published with errors')
-expect(pub.later.status.linkText).toBe('Publish job details')
-expect(pub.later.status.note).toContain('a later platform step failed: Repository authentication failed')
+expect(pub.later.run).toEqual({ published: 1, failed: 0, publishedIds: ['atf_c'] })
+expect(pub.later.state).toBe('saved')
+expect(pub.later.version).toBe('1.1.0')
+expect(pub.later.status.label).toBe('Published')
+expect(pub.later.status.note).toBe('Publish succeeded, Git push failed.')
+expect(pub.later.status.links.map(function (l) { return l.text })).toEqual(['Repository settings', 'Open in Studio'])
+expect(pub.later.cell).toBe('Published Publish succeeded, Git push failed. Repository settings · Open in Studio')

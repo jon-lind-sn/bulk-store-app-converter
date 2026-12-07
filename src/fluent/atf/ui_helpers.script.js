@@ -49,7 +49,7 @@ const r = await sn_atf.evaluate(function () {
     out.statusLink = statusHtml({ label: 'Complete', note: 'Open', href: 'a.do?x=1&y=2' })
     out.statusUnknown = statusHtml({ label: 'Mystery' })
     // A failed Publish Application job whose App Repo upload step finished, as left by a later source control failure
-    var failedJob = { state: '3', message: 'This operation failed', result: JSON.stringify({ 'error.message': 'Repository authentication failed' }) }
+    var failedJob = { state: '3', message: 'This operation failed', result: JSON.stringify({ 'error.message': 'Repository authentication failed', 'error.code': '1001' }) }
     var uploadDone = { state: '2', message: 'Success!', result: JSON.stringify({ appLink: '', appName: 'REPOAPP0000000001' }) }
     var uploadFailed = { state: '3', message: 'This operation failed', result: '' }
     out.outcome = {
@@ -58,6 +58,11 @@ const r = await sn_atf.evaluate(function () {
         noChildren: publishOutcome({ state: '3', message: 'This operation failed', result: '' }, []),
         badResult: publishOutcome({ state: '4', message: 'Cancelled', result: 'not json' }, null),
         doneWithoutRepoRecord: publishOutcome(failedJob, [{ state: '2', message: 'Application packaged successfully', result: '' }])
+    }
+    out.gitLinks = {
+        auth: gitPushLinks('app1', '1001', 'job1'),
+        remote: gitPushLinks('app1', '1010', 'job1'),
+        other: gitPushLinks('app1', '9999', 'job1')
     }
     out.tabParam = getUrlParam('sysparm_tab')
     out.noParam = getUrlParam('sysparm_nothing')
@@ -96,10 +101,17 @@ expect(o.note.failedNoDetail).toBe('The App Repo check did not return a result.'
 expect(o.note.other).toBe('')
 
 // a failed publish job counts as published only when its App Repo upload step finished
-expect(o.outcome.uploadDone).toEqual({ published: true, detail: 'Repository authentication failed' })
-expect(o.outcome.uploadFailed).toEqual({ published: false, detail: 'Repository authentication failed' })
-expect(o.outcome.noChildren).toEqual({ published: false, detail: 'This operation failed' })
-expect(o.outcome.badResult).toEqual({ published: false, detail: 'Cancelled' })
+expect(o.outcome.uploadDone).toEqual({ published: true, detail: 'Repository authentication failed', code: '1001' })
+expect(o.outcome.uploadFailed).toEqual({ published: false, detail: 'Repository authentication failed', code: '1001' })
+expect(o.outcome.noChildren).toEqual({ published: false, detail: 'This operation failed', code: '' })
+expect(o.outcome.badResult).toEqual({ published: false, detail: 'Cancelled', code: '' })
+
+// git push failure links: repository settings for authentication, Studio always, the publish job for unknown errors
+expect(o.gitLinks.auth.map(function (l) { return l.text })).toEqual(['Repository settings', 'Open in Studio'])
+expect(decodeURIComponent(o.gitLinks.auth[0].href)).toBe('sys_repo_config.do?sysparm_query=sys_app=app1')
+expect(o.gitLinks.auth[1].href).toBe('sn_glider_app/servicenow_studio.do?table=sys_app' + AMP + 'sysId=app1')
+expect(o.gitLinks.remote.map(function (l) { return l.text })).toEqual(['Open in Studio'])
+expect(o.gitLinks.other.map(function (l) { return l.text })).toEqual(['Open in Studio', 'Publish job details'])
 expect(o.outcome.doneWithoutRepoRecord.published).toBe(false)
 
 // row selection and the After Clone target column

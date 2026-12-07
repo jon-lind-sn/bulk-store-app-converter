@@ -94,7 +94,6 @@ var STATUS_CLASSES = {
     'Converted': 'label-success',
     'Upgraded': 'label-success',
     'Published': 'label-primary',
-    'Published with errors': 'label-warning',
     'Failed': 'label-danger',
     'Skipped': 'label-default'
 };
@@ -384,11 +383,24 @@ function parseTrackerResult(tracker) {
 function publishOutcome(tracker, children) {
     var res = parseTrackerResult(tracker);
     var detail = res['error.message'] || (tracker && tracker.message) || '';
+    var code = String(res['error.code'] || '');
     var published = false;
     for (var i = 0; i < (children || []).length; i++) {
         if (children[i].state === '2' && parseTrackerResult(children[i]).appName) { published = true; }
     }
-    return { published: published, detail: detail };
+    return { published: published, detail: detail, code: code };
+}
+
+// Links for a publish whose App Repo upload succeeded but whose git push failed. Error code 1001 is a git authentication failure,
+// fixed in the app's repository settings. 1010 (remote changes not applied) is fixed in Studio. Any other code also links the
+// publish job, where the platform's full error is.
+function gitPushLinks(appId, code, trackerId) {
+    var studio = { href: 'sn_glider_app/servicenow_studio.do?table=sys_app&sysId=' + appId, text: 'Open in Studio' };
+    if (code === '1001') {
+        return [{ href: 'sys_repo_config.do?sysparm_query=' + encodeURIComponent('sys_app=' + appId), text: 'Repository settings' }, studio];
+    }
+    if (code === '1010') { return [studio]; }
+    return [studio, { href: trackerListUrl(trackerId), text: 'Publish job details' }];
 }
 
 /* ---------- row status ---------- */
@@ -398,7 +410,12 @@ function statusHtml(st) {
     var html = '<span class="label ' + (STATUS_CLASSES[st.label] || 'label-default') + '">' + esc(st.label) + '</span>';
     if (st.note) {
         html += '<div class="text-muted" style="font-size: 90%;">';
-        if (st.href && st.linkText) {
+        if (st.links && st.links.length) {
+            html += esc(st.note);
+            for (var l = 0; l < st.links.length; l++) {
+                html += (l ? ' &middot; ' : ' ') + '<a href="' + esc(st.links[l].href) + '" target="_blank">' + esc(st.links[l].text) + '</a>';
+            }
+        } else if (st.href && st.linkText) {
             html += esc(st.note) + ' <a href="' + esc(st.href) + '" target="_blank">' + esc(st.linkText) + '</a>';
         } else if (st.href) {
             html += '<a href="' + esc(st.href) + '" target="_blank">' + esc(st.note) + '</a>';
@@ -428,8 +445,8 @@ function runRowClass(tab, sysId) {
     return ' bac-in-run' + (st && ACTIVE_LABELS[st.label] ? ' bac-active' : '');
 }
 
-function setRowStatus(tab, sysId, label, note, href, linkText) {
-    BAC.status[tab][sysId] = { label: label, note: note || '', href: href || '', linkText: linkText || '' };
+function setRowStatus(tab, sysId, label, note, href, linkText, links) {
+    BAC.status[tab][sysId] = { label: label, note: note || '', href: href || '', linkText: linkText || '', links: links || [] };
     markRunRow(tab, sysId, label);
     if (tab === 'save') {
         var saveCell = byId('save-' + sysId);
@@ -550,7 +567,7 @@ function errorLogUrl(from, to) {
 function saveCellHtml(app) {
     // While a run is working on the app, or if it failed or was skipped, the run status takes the place of the save status.
     var run = BAC.status.save[app.sys_id];
-    if (run && run.label !== 'Published') { return statusHtml(run); }
+    if (run && (run.label !== 'Published' || (run.links && run.links.length))) { return statusHtml(run); }
     var s = BAC.saveState[app.sys_id];
     if (!s) { return '<span class="text-muted">Checking...</span>'; }
     // Only where local changes may exist that are not in App Repo.
@@ -888,16 +905,27 @@ function endQueue(run, tab) {
     if (run.batchId) { html += ' <a href="sys_batch_install_plan.do?sys_id=' + run.batchId + '" target="_blank">Batch install plan</a>'; }
     setSummary(html, run.failed ? 'warning' : 'success');
     switchApplication('global', function() {
-        loadApps(tab, function() {
-            if (tab === 'save') { uncheckPublished(); }
-            updateControls();
-            if (tab === 'save') { loadSaveStates(); }
+        recordPublishes(run.publishedIds || [], 0, function() {
+            loadApps(tab, function() {
+                if (tab === 'save') { uncheckPublished(); }
+                updateControls();
+                if (tab === 'save') { loadSaveStates(); }
+            });
         });
     });
 }
 
+// Saves the publish date of each app published in the run. The save does not take effect while the application picker is on
+// the published app, so endQueue calls this after switching back to Global.
+function recordPublishes(ids, index, done) {
+    if (index >= ids.length) { done(); return; }
+    callConsole('recordPublish', { sysparm_sys_id: ids[index] }, function() {
+        recordPublishes(ids, index + 1, done);
+    });
+}
+
 function newRun() {
-    return { published: 0, upgraded: 0, converted: 0, skipped: 0, failed: 0, batchId: '' };
+    return { published: 0, upgraded: 0, converted: 0, skipped: 0, failed: 0, batchId: '', publishedIds: [] };
 }
 
 // kind is 'dev' (store app to dev mode) or 'store' (dev app to store mode).
@@ -1115,26 +1143,24 @@ function startPublish(appId, info, run, onDone) {
         onDone();
     }
 
-    // laterError: the App Repo upload succeeded but a later step of the platform job failed. The row keeps that error on screen,
-    // and the app's save status is checked again after the run, because the later step may have left the app partly updated.
-    function markPublished(laterError, trackerId) {
+    // gitFailure ({ code, detail }) is set when the App Repo upload succeeded but the platform's git push failed. The publish
+    // still counts as a success; the row adds a short warning with links to fix the git side.
+    function markPublished(gitFailure, trackerId) {
         run.published++;
-        var app = findApp('save', appId);
-        if (laterError) {
-            setRowStatus('save', appId, 'Published with errors', 'Published v' + info.nextVersion + ' (was v' + info.currentVersion +
-                '). The App Repo upload succeeded, but a later platform step failed: ' + laterError, trackerListUrl(trackerId), 'Publish job details');
-            delete BAC.saveState[appId];
+        if (gitFailure) {
+            setRowStatus('save', appId, 'Published', 'Publish succeeded, Git push failed.', '', '', gitPushLinks(appId, gitFailure.code, trackerId));
         } else {
             setRowStatus('save', appId, 'Published', 'Published v' + info.nextVersion + ' (was v' + info.currentVersion + ')');
-            BAC.saveState[appId] = { saveStatus: 'saved', estimated: true, nextVersion: nextMinorVersion(info.nextVersion), currentVersion: info.nextVersion, repoVersion: info.nextVersion };
-            if (app) { app.version = info.nextVersion; }
-            var cell = byId('save-' + appId);
-            if (cell && app) { cell.innerHTML = saveCellHtml(app); }
         }
+        BAC.saveState[appId] = { saveStatus: 'saved', estimated: true, nextVersion: nextMinorVersion(info.nextVersion), currentVersion: info.nextVersion, repoVersion: info.nextVersion };
+        var app = findApp('save', appId);
+        if (app) { app.version = info.nextVersion; }
+        var cell = byId('save-' + appId);
+        if (cell && app) { cell.innerHTML = saveCellHtml(app); }
         renderBanner();
-        callConsole('recordPublish', { sysparm_sys_id: appId }, function() {
-            onDone();
-        });
+        // The publish date is saved at the end of the run, after the application picker is back on Global (see endQueue).
+        run.publishedIds.push(appId);
+        onDone();
     }
 
     var ga = new GlideAjax('sn_appauthor.ScopedAppUploaderAJAX');
@@ -1152,13 +1178,13 @@ function startPublish(appId, info, run, onDone) {
         var trackerId = answer ? answer.trim() : '';
         if (/^[0-9a-f]{32}$/i.test(trackerId)) {
             pollTracker(trackerId, function() {
-                markPublished('', trackerId);
+                markPublished(null);
             }, function(tracker) {
                 if (!tracker) { fail('The publish job could not be read.', trackerId); return; }
                 readChildTrackers(trackerId, function(children) {
                     var outcome = publishOutcome(tracker, children);
                     if (outcome.published) {
-                        markPublished(outcome.detail || 'the platform gave no reason', trackerId);
+                        markPublished({ code: outcome.code, detail: outcome.detail }, trackerId);
                     } else {
                         fail(outcome.detail ? 'The platform said: ' + outcome.detail : '', trackerId);
                     }
