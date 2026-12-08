@@ -56,7 +56,7 @@ UiPage({
             <li>Before a clone, open the Before Clone tab on your dev instance and publish every app whose work is not in My Application Repository (App Repo).</li>
             <li>Clone from prod. Every company app arrives in store mode.</li>
             <li>After the clone, open the After Clone tab. Upgrade and Convert upgrades apps that have a newer App Repo version, waits for the batch install, then converts every selected app to dev mode.</li>
-            <li>Convert to Store only runs on apps that are saved in App Repo, so it never strands unpublished work.</li>
+            <li>Convert to Store converts any selected app. Publish first: After Clone can restore an app by upgrading only when App Repo has its version.</li>
           </ol>
         </details>
         <p style="margin-top: 10px;"><a id="bac-source-link" href="https://github.com/jon-lind-sn/bulk-store-app-converter" target="_blank" rel="noopener">Source on GitHub</a></p>
@@ -804,11 +804,7 @@ function updateControls() {
     setButton('btnUpgradeOnly', !restoreMsg, restoreMsg);
     setButton('btnConvertDevOnly', !convertMsg, convertMsg);
     setButton('btnPublishAll', !saveMsg, saveMsg);
-    var anySaved = false;
-    for (var i = 0; i < saveSel.length; i++) {
-        if (canConvertToStore(saveSel[i])) { anySaved = true; }
-    }
-    setButton('btnConvertStore', !saveMsg && anySaved, saveMsg || 'Publish the checked apps first so they can be restored by upgrading after conversion.');
+    setButton('btnConvertStore', !saveMsg, saveMsg);
     setButton('btnLoadSaved', !blocked, blocked);
     setButton('btnSaveSelection', !blocked, blocked);
     var rc = byId('count-restore');
@@ -1316,37 +1312,29 @@ function startPublish(appId, info, run, onDone) {
     });
 }
 
-// Published apps, and apps whose version a conversion reset while the App Repo still has them. Both can be restored by upgrading.
-function canConvertToStore(app) {
+// True when App Repo holds this exact version, so After Clone can restore the app by upgrading.
+// Convert to Store runs on any selected app; this only decides whether the confirm warns about it.
+function isRestorableFromRepo(app) {
     var s = BAC.saveState[app.sys_id];
-    if (!s) { return false; }
-    return s.saveStatus === 'saved' || (s.isConverted && !!s.repoVersion);
+    return !!s && s.saveStatus === 'saved';
 }
 
 function onConvertStore() {
     var rows = getCheckedRows('save');
-    var ok = [];
-    var skipped = [];
+    if (rows.length === 0) { return; }
+    var unsaved = [];
     for (var i = 0; i < rows.length; i++) {
-        var s = BAC.saveState[rows[i].sys_id];
-        if (canConvertToStore(rows[i])) { ok.push(rows[i]); } else { skipped.push(rows[i]); }
+        if (!isRestorableFromRepo(rows[i])) { unsaved.push(rows[i].name); }
     }
-    if (ok.length === 0) { return; }
-    var msg = 'Convert ' + ok.length + ' app(s) to store mode?';
-    if (skipped.length > 0) {
-        var names = [];
-        for (var n = 0; n < skipped.length; n++) { names.push(skipped[n].name); }
-        msg += '\\n\\nSkipped because they are not saved in App Repo (publish them first so they can be restored by upgrading after conversion):\\n' + names.join('\\n');
+    var msg = 'Convert ' + rows.length + ' app(s) to store mode?';
+    if (unsaved.length > 0) {
+        msg += '\\n\\nThese apps are not Published, so App Repo may not have their current version and After Clone may not be able to restore them by upgrading:\\n' + unsaved.join('\\n');
     }
     if (!window.confirm(msg)) { return; }
     var run = newRun();
     beginQueue('save');
-    for (var s1 = 0; s1 < skipped.length; s1++) {
-        run.skipped++;
-        setRowStatus('save', skipped[s1].sys_id, 'Skipped', 'Publish this app first so it can be restored by upgrading after conversion.');
-    }
-    for (var p = 0; p < ok.length; p++) { setRowStatus('save', ok[p].sys_id, 'Pending', ''); }
-    convertNext('store', 'save', ok, 0, run, function() { endQueue(run, 'save'); });
+    for (var p = 0; p < rows.length; p++) { setRowStatus('save', rows[p].sys_id, 'Pending', ''); }
+    convertNext('store', 'save', rows, 0, run, function() { endQueue(run, 'save'); });
 }
 
 /* ---------- saved list (Phase 3) ---------- */

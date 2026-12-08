@@ -82,8 +82,8 @@ await waitFor(() => expect(text('#count-save')).toBe('2 selected'))
 const publish = await save.getByRole('button', { name: 'Publish', exact: true })
 const toStore = await save.getByRole('button', { name: 'Convert to Store', exact: true })
 expect(publish).toBeEnabled()
-// Neither selected app is saved in the App Repo, so Convert to Store stays off
-expect(toStore).toBeDisabled()
+// Convert to Store works on any selected app, published or not
+expect(toStore).toBeEnabled()
 
 // "Needs publishing" hides the published app
 await user.click(await screen.findBySelector('input[data-chip="needs"]'))
@@ -102,10 +102,9 @@ await user.click(await screen.findBySelector('input[data-chip="needs"]'))
 await user.click(await screen.findBySelector('input[data-status="unpublished_version"]'))
 await waitFor(() => expect(names().length).toBe(3))
 
-// Checking the published app turns Convert to Store on, because it is saved in the App Repo
+// Checking the published app adds it to the selection
 await user.click(await screen.findBySelector('input.bac-check[data-id="atf_a"]'))
 await waitFor(() => expect(text('#count-save')).toBe('3 selected'))
-await waitFor(() => expect(toStore).toBeEnabled())
 
 // The header box checks every visible app, then unchecks them on the second click
 await user.click(await screen.findBySelector('input.bac-all'))
