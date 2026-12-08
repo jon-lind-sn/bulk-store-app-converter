@@ -26,8 +26,8 @@ Working notes for agents changing the Bulk Store App Converter. Everything here 
 2. `sn_appauthor.ScopedAppVendorInfoObtainer.obtainDisplayVersionFromAppRepo(appId, version, 'false')` asks the repo whether a version can be published. It returns `{ allowed: true }` or `{ allowed: false, errorMessage }`. The answer does not depend on the application picker. Observed answers:
    1. "X already exists. Please update the version." The repo has exactly X. This is the only answer that names a held version for sure.
    2. "X major|minor|hotfix version is lesser than L previously uploaded. Please update the major|minor|hotfix version." The repo has L, which is above X but not always the repo's latest. A new minor line below the latest minor is rejected this way (1.4.1 with 1.6.0 in the repo), and so is a major below the held versions.
-   3. `allowed: true` otherwise. The repo accepts gaps: with 1.0.0 to 1.0.5, 1.1.0 and 1.1.1 in the repo, 1.0.9, 1.1.2, 1.3.0 and 2.0.0 are accepted. So accepted does not mean X is above the latest. Accepted at 0.0.1 means the app was never published.
-3. Latest repo version (`findRepoLatest`, `walkRepo` in `BulkAppConsole.server.js`): find one held version (the local version, a version named by "lesser than", or the start of the local line), then walk forward. Try the next minor, the next patch and the next major, and move up on every "already exists" or higher named version, until none moves. At most 20 calls per app; when the cap is hit the note says "or later". A version published after a gap (1.3.0 with no 1.2.0) can be missed.
+   3. `allowed: true` otherwise. The repo accepts gaps: with 1.0.0 to 1.0.5, 1.1.0 and 1.1.1 in the repo, 1.0.9, 1.1.2, 1.3.0 and 2.0.0 are accepted. So accepted does not mean X is above the latest, and accepted at 0.0.1 does not mean the app was never published (0.0.1 is accepted while the repo has 1.0.0).
+3. Latest repo version (`findRepoLatest`, `walkRepo` in `BulkAppConsole.server.js`): find one held version (the local version, a version named by "lesser than", the start of the local line, the highest version in the instance's `sys_upgrade_plan_item` records for the app, or 1.0.0 for a converted app), then walk forward. Try the next minor, the next patch and the next major, and move up on every "already exists" or higher named version, until none moves. At most 20 calls per app; when the cap is hit the note says "or later". A version published after a gap (1.3.0 with no 1.2.0) can be missed.
 4. No script API on the instance returns the repo's latest version of a development mode app, so the page reads it with the walk above and shows it in the status note.
 5. Local sources that cannot answer "what version of this dev app is in the repo":
    1. `sys_store_app.latest_version`: only exists for store mode apps, filled by the platform repo sync. Bulk upgrade (`BulkUpgradeMyCompanyApps`) compares `version` to it.
@@ -49,11 +49,11 @@ Working notes for agents changing the Bulk Store App Converter. Everything here 
 
 Statuses and labels:
 
-1. Unpublished (`unpublished_version`): the repo's latest version is below the local one, or the repo has none. The note names the latest when there is one: "Version X is not in the App Repo. App Repo has Y." Otherwise: "Version X is not in the App Repo." A converted app (0.0.0-CONVERTED) is always Unpublished; the walk starts at 0.0.1, and the note names the latest or says "Never published to the App Repo."
+1. Unpublished (`unpublished_version`): the repo's latest version is below the local one, or the repo has none. The note names the latest when there is one: "Version X is not in the App Repo. App Repo has Y." Otherwise: "Version X is not in the App Repo." A converted app (0.0.0-CONVERTED) is always Unpublished; the walk starts at 0.0.1, then tries the highest published version from the instance's plan items and 1.0.0. The note names the latest or says "No App Repo version found."
 2. Changed (`changed`): the repo has the current version, a `sys_upgrade_plan_item` exists for it, and a local change is newer than it. Local change = newest `sys_metadata.sys_updated_on` (excluding app records and plan items) or newest `sys_update_xml` for the app (excluding `sys_app_%` and `sys_upgrade_plan_item_%`).
 3. Published (`saved`, purple `label-primary`): the repo has the current version and nothing changed after its plan item. Note: "Published <date>." Only this status is unchecked by default.
 4. In App Repo (`in_repo`): the repo's latest is the local version and this instance has no plan item for it, so it cannot be known whether anything changed after the publish. Note: "App Repo has X." plus the last local change date (not a change since publish) and a "Recent changes" link.
-5. App Repo ahead (`repo_ahead`): the repo's latest is above the local version, for example after a publish from another instance or from the App Repo page. Note: "App Repo has Y. Run now-sdk transform to sync the local version." The target version is one minor above Y.
+5. App Repo ahead (`repo_ahead`): the repo's latest is above the local version, for example after a publish from another instance or from the App Repo page. Note: "App Repo has Y. Increment your local version before publishing.", with "local version" linked to the `sys_app` record. The target version is one minor above Y.
 6. Check failed (`check_failed`): retried once automatically, then shows a verbose error with "Retry check" (or "Reload list" when the app left development mode). Stays checked.
 7. "Recent changes" link appears only for Changed, In App Repo and Check failed.
 
@@ -75,7 +75,7 @@ Page behavior:
 3. Upgrade and Convert skips apps at `0.0.0-CONVERTED` with no App Repo version ("No App Repo version found to upgrade to. Use Convert to Dev to convert it as it is."). Convert to Dev converts them anyway. Upgrade marks apps with nothing to upgrade as Skipped.
 4. `canConvertSysStoreApp` returns false for scoped apps when `sn_appauthor.all_company_keys` is empty. The daily job "Check Scoped App Author Config Changes" (`ConfigChecker`) rewrites that property from the App Repo vendor record.
 5. Converted apps stay on the list (greyed, checkbox disabled) until the tab is reopened. Each tab reloads its list when opened.
-6. Apps whose version a conversion reset show on Before Clone as "A conversion reset the version to 0.0.0-CONVERTED. App Repo has X." and can be converted back to store mode so they can be upgraded.
+6. Apps whose version a conversion reset (0.0.0-CONVERTED) show on Before Clone as "App Repo has X." and can be converted back to store mode so they can be upgraded.
 
 ## Local edit signals (from file history)
 

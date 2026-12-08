@@ -107,14 +107,25 @@ var SAVE_LABELS = {
     'check_failed': ['label-default', 'Check failed']
 };
 
+// Hover text for the status chips and pills: the situation and what to do.
+var SAVE_TIPS = {
+    'needs': 'Every app that is not Published: its work may not be in the App Repo yet.',
+    'changed': 'The App Repo has the local version, but the app was edited after it was published. Publish to save the edits.',
+    'unpublished_version': 'The App Repo does not have the local version. Either the app was never published, or its version was raised or reset after the last publish. Publish to save it.',
+    'repo_ahead': 'The App Repo has a later version than the local one, for example one published from another instance. Increment your local version before publishing.',
+    'in_repo': 'The App Repo has the local version, but this instance has no record of publishing it, for example when it was published from another instance. Edits since then cannot be ruled out, so publish if unsure.',
+    'check_failed': 'The App Repo check did not finish. Use Retry check, or open the error logs for details.',
+    'saved': 'The App Repo has this version and nothing changed after it was published. Nothing to do.'
+};
+
 var SAVE_FILTER_ORDER = ['changed', 'unpublished_version', 'repo_ahead', 'in_repo', 'check_failed', 'saved'];
 
 // One checkbox per save status. With none checked every app shows.
 function saveChipsHtml() {
-    var html = '<label class="checkbox-inline"><input type="checkbox" class="bac-chip" data-tab="save" data-chip="needs"/> Needs publishing <span class="text-muted" id="chipcount-needs"></span></label> ';
+    var html = '<label class="checkbox-inline" title="' + esc(SAVE_TIPS.needs) + '"><input type="checkbox" class="bac-chip" data-tab="save" data-chip="needs"/> Needs publishing <span class="text-muted" id="chipcount-needs"></span></label> ';
     for (var i = 0; i < SAVE_FILTER_ORDER.length; i++) {
         var key = SAVE_FILTER_ORDER[i];
-        html += '<label class="checkbox-inline" id="chip-' + key + '"' + (key === 'check_failed' ? ' style="display: none;"' : '') + '><input type="checkbox" class="bac-chip" data-tab="save" data-chip="status" data-status="' + key + '"/> ' +
+        html += '<label class="checkbox-inline" id="chip-' + key + '" title="' + esc(SAVE_TIPS[key]) + '"' + (key === 'check_failed' ? ' style="display: none;"' : '') + '><input type="checkbox" class="bac-chip" data-tab="save" data-chip="status" data-status="' + key + '"/> ' +
             esc(SAVE_LABELS[key][1]) + ' <span class="text-muted" id="chipcount-' + key + '"></span></label> ';
     }
     return html;
@@ -179,11 +190,11 @@ function saveNote(s) {
         return 'App Repo has ' + s.currentVersion + '.' + (s.lastChanged ? ' Last change ' + shortDate(s.lastChanged) + '.' : '');
     }
     if (s.saveStatus === 'repo_ahead') {
-        return repoHas + ' Run now-sdk transform to sync the local version.';
+        return repoHas + ' Increment your local version before publishing.';
     }
     if (s.saveStatus === 'unpublished_version') {
         if (s.isConverted) {
-            return 'A conversion reset the version to ' + s.currentVersion + '. ' + (repoHas || 'Never published to the App Repo.');
+            return repoHas || 'No App Repo version found.';
         }
         return 'Version ' + s.currentVersion + ' is not in the App Repo.' + (repoHas ? ' ' + repoHas : '');
     }
@@ -581,6 +592,10 @@ function saveCellHtml(app) {
         : '';
     var def = SAVE_LABELS[s.saveStatus] || SAVE_LABELS.check_failed;
     var note = saveNote(s);
+    var noteHtml = esc(note);
+    if (s.saveStatus === 'repo_ahead') {
+        noteHtml = noteHtml.replace('local version', '<a href="sys_app.do?sys_id=' + app.sys_id + '" target="_blank">local version</a>');
+    }
     var action = '';
     var logLink = '';
     if (s.saveStatus === 'check_failed') {
@@ -589,8 +604,8 @@ function saveCellHtml(app) {
             ? ' <a href="#" data-action="reloadSave">Reload list</a>'
             : ' <a href="#" data-action="recheck" data-id="' + app.sys_id + '">Retry check</a>';
     }
-    return '<span class="label ' + def[0] + '">' + def[1] + '</span>' +
-        (note ? '<div class="' + (s.saveStatus === 'check_failed' ? 'text-danger' : 'text-muted') + '" style="font-size: 90%;' + (s.saveStatus === 'check_failed' ? ' white-space: pre-wrap;' : '') + '">' + esc(note) + action + '</div>' : '') + logLink + link;
+    return '<span class="label ' + def[0] + '" title="' + esc(SAVE_TIPS[s.saveStatus] || SAVE_TIPS.check_failed) + '">' + def[1] + '</span>' +
+        (note ? '<div class="' + (s.saveStatus === 'check_failed' ? 'text-danger' : 'text-muted') + '" style="font-size: 90%;' + (s.saveStatus === 'check_failed' ? ' white-space: pre-wrap;' : '') + '">' + noteHtml + action + '</div>' : '') + logLink + link;
 }
 
 function rowHtml(tab, app) {

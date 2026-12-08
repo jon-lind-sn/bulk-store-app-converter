@@ -207,18 +207,50 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
         return { version: h.join('.'), capped: false };
     }
 
+    /** Highest version in this instance's publish records for the app, or null. A conversion keeps the app sys_id, so these survive it. */
+    function highestPublishedVersion(appId) {
+        var best = null;
+        var gr = new GlideRecord('sys_upgrade_plan_item');
+        gr.addQuery('id', appId);
+        gr.query();
+        while (gr.next()) {
+            var v = gr.getValue('version') || '';
+            if (!/^\d+\.\d+\.\d+$/.test(v)) continue;
+            var parts = versionParts(v);
+            if (!best || compareParts(parts, best) > 0) best = parts;
+        }
+        return best;
+    }
+
+    /** Walks from start if the App Repo has it or names a later version. Returns { version, capped } or null. */
+    function walkFrom(ctx, start) {
+        var answer = repoProbe(ctx, start);
+        if (answer.kind === 'exists') return walkRepo(ctx, start);
+        if (answer.kind === 'lesser') return walkRepo(ctx, versionParts(answer.version));
+        return null;
+    }
+
     /** Latest App Repo version for an app whose local version is cur, or '' when none was found. Returns { version, capped }. */
     function findRepoLatest(ctx, cur, isConverted) {
-        var answer = repoProbe(ctx, cur);
-        if (answer.kind === 'exists') return walkRepo(ctx, cur);
-        if (answer.kind === 'lesser') return walkRepo(ctx, versionParts(answer.version));
-        // Accepted. The App Repo also accepts a version in a line it has (1.0.9 while it has 1.0.5), so check the
-        // start of the line, or of the major for an x.y.0 version. Accepted at 0.0.1 means never published.
-        if (isConverted || (cur[1] === 0 && cur[2] === 0)) return { version: '', capped: false };
-        var lineStart = cur[2] > 0 ? [cur[0], cur[1], 0] : [cur[0], 0, 0];
-        var start = repoProbe(ctx, lineStart);
-        if (start.kind === 'exists') return walkRepo(ctx, lineStart);
-        if (start.kind === 'lesser') return walkRepo(ctx, versionParts(start.version));
+        var found = walkFrom(ctx, cur);
+        if (found) return found;
+        // Accepted. The App Repo accepts gaps (0.0.1 or 2.0.0 while it has 1.0.0), so accepted does not mean it has nothing.
+        // Try other starting points: the start of the local line (or of the major for an x.y.0 version), the highest version
+        // in this instance's publish records, and 1.0.0 for a converted app.
+        var starts = [];
+        if (!isConverted && !(cur[1] === 0 && cur[2] === 0)) starts.push(cur[2] > 0 ? [cur[0], cur[1], 0] : [cur[0], 0, 0]);
+        var published = highestPublishedVersion(ctx.appId);
+        if (published) starts.push(published);
+        if (isConverted) starts.push([1, 0, 0]);
+        var tried = [cur.join('.')];
+        for (var i = 0; i < starts.length; i++) {
+            var key = starts[i].join('.');
+            if (tried.indexOf(key) >= 0) continue;
+            tried.push(key);
+            if (ctx.probes >= MAX_REPO_PROBES) return { version: '', capped: true };
+            found = walkFrom(ctx, starts[i]);
+            if (found) return found;
+        }
         return { version: '', capped: false };
     }
 
