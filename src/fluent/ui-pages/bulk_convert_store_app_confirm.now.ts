@@ -533,12 +533,19 @@ function visibleApps(tab) {
     return out;
 }
 
+function isBehindRepo(app) {
+    var s = BAC.saveState[app.sys_id];
+    return !!s && s.saveStatus === 'repo_ahead';
+}
+
 function isRowSelectable(tab, app) {
-    if (tab !== 'restore') { return true; }
+    // Publishing an app that is behind the App Repo fails, so those rows stay unchecked until the local version is raised.
+    if (tab !== 'restore') { return !isBehindRepo(app); }
     return !app.gone && (app.upgradeAvailable || app.convertible);
 }
 
 function unselectableReason(app) {
+    if (isBehindRepo(app)) { return 'Behind App Repo. Increment the local version before publishing.'; }
     if (app.gone) { return 'Converted to dev mode. Reload the page to refresh the list.'; }
     return 'Nothing to upgrade, and the platform cannot convert this app to dev mode.';
 }
