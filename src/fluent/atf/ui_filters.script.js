@@ -93,6 +93,10 @@ expect(text('#chipcount-needs')).toBe('(2)')
 await user.click(await screen.findBySelector('input[data-status="unpublished_version"]'))
 await waitFor(() => expect(names()).toEqual(['Gamma Tool']))
 expect(text('#chipcount-unpublished_version')).toBe('(1)')
+// Two apps are at risk and one of them is hidden by the filter. The banner shows the warning state with both counts.
+expect((await screen.findBySelector('#banner-save')).className).toContain('alert-warning')
+expect(text('#banner-save')).toMatch(/^2\b/)
+expect(text('#banner-save')).toMatch(/\(1\b/)
 
 // Clear the filters
 await user.click(await screen.findBySelector('input[data-chip="needs"]'))
