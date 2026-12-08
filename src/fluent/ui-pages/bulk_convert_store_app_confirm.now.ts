@@ -754,7 +754,7 @@ function renderCompany() {
             var code = c.codes[0] || 'abc';
             el.innerHTML += '<div class="alert alert-warning" style="margin: 8px 0 0;">' +
                 'Have apps you expect to convert to dev mode but do not see here? The system property <code>sn_appauthor.all_company_keys</code> is empty on this instance. ' +
-                'Make sure it has your company app key, for example <code>' + esc(code) + '</code> for <code>x_' + esc(code) + '</code>. ' +
+                'Make sure it has your company app key, for example <code>' + esc(code) + '</code>. ' +
                 '<a href="sys_properties_list.do?sysparm_query=' + encodeURIComponent('name=sn_appauthor.all_company_keys') + '" target="_blank">Open the property</a>' +
                 ' &middot; <a href="#" data-action="recheckCompany">Check again</a></div>';
         }
