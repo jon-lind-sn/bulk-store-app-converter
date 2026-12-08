@@ -77,6 +77,9 @@ Page behavior:
 4. `canConvertSysStoreApp` returns false for scoped apps when `sn_appauthor.all_company_keys` is empty. The daily job "Check Scoped App Author Config Changes" (`ConfigChecker`) rewrites that property from the App Repo vendor record.
 5. Converted apps stay on the list (greyed, checkbox disabled) until the tab is reopened. Each tab reloads its list when opened.
 6. Apps whose version a conversion reset (0.0.0-CONVERTED) show on Before Clone as "App Repo has X." and can be converted back to store mode so they can be upgraded.
+7. Known issue, fix pending: Upgrade and Convert repairs a 0.0.0-CONVERTED version only while the app is still in store mode with `latest_version` set, as on a fresh clone. Converting a 0.0.0-CONVERTED dev app to store mode leaves `latest_version` empty, and a Refresh again does not fill it, so After Clone shows "Not in App Repo, cannot restore automatically" and the app is stranded until it is converted back to dev mode. The planned fix:
+   1. In `canConvertToStore` (ui-pages/bulk_convert_store_app_confirm.now.ts), drop the `(s.isConverted && !!s.repoVersion)` clause so only Published apps can be converted to store mode.
+   2. Give converted dev rows a hover note: set the local version on the app record back to the App Repo version, or publish a new version. Either puts the app back on a real version, and then Convert to Store and Upgrade and Convert work again.
 
 ## Local edit signals (from file history)
 

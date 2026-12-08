@@ -38,7 +38,7 @@ Every app that is not Published starts selected, and the list shows every app. N
 1. Click **Publish**. Each selected app goes to the App Repo at the next minor version the App Repo accepts. The Target Version column shows the version the publish will use.
 2. When the banner reads "All dev apps are published to the App Repo. Safe to clone.", clone the instance.
 
-**Convert to Store** converts the selected apps to store mode. It is enabled only for Published apps, and for apps whose version a conversion reset while the App Repo still has them.
+**Convert to Store** converts the selected apps to store mode. It is enabled for Published apps. It is also enabled today for `0.0.0-CONVERTED` apps the App Repo still has, but avoid it for those (see **Fixing a `0.0.0-CONVERTED` version** under After Clone).
 
 The page switches the application picker per app while publishing, shows a "Scope changed to Global" notice, and returns the picker to **Global** when the run ends.
 
@@ -53,6 +53,8 @@ Run this on the cloned instance. Opening the tab refreshes My Company Applicatio
 3. **Convert to Dev**: converts each selected app to development mode as it is.
 
 Apps at `0.0.0-CONVERTED` with no App Repo version are skipped by the upgrade actions. Use **Convert to Dev** for those.
+
+**Fixing a `0.0.0-CONVERTED` version.** Upgrade and Convert restores the App Repo version of an app that is still in store mode, as on a fresh clone. Once such an app is in dev mode, do not convert it back to store mode: the platform drops its App Repo version, and After Clone can no longer upgrade it. Instead, open the app record and set its version back to the version the App Repo has, or publish it as a new version. Before Clone then shows it as Published again.
 
 **Save selection** writes the checked apps to the `bulk_convert_store_app.convertible_apps` system property (a comma-separated list of scopes, such as `x_myapp_1,x_myapp_2`). **Load saved list** checks them again, for example on a fresh clone.
 
