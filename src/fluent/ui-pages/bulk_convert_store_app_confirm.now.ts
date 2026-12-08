@@ -751,9 +751,10 @@ function renderCompany() {
         el.style.marginBottom = '12px';
         el.innerHTML = 'Company code: <strong>' + esc(c.codes.join(', ')) + '</strong> (scopes ' + esc(c.prefixes.join(', ')) + '), from ' + esc(c.source) + '.';
         if (noStoreKeys()) {
-            el.innerHTML += '<div class="alert alert-warning" style="margin: 8px 0 0;"><strong>Scoped apps cannot be converted to dev mode.</strong> ' +
-                'The platform converts a scoped store app only when the system property <code>sn_appauthor.all_company_keys</code> lists your company key, and it is empty on this instance. ' +
-                'The daily job "Check Scoped App Author Config Changes" fills it from your App Repo vendor record, so an instance with no vendor keys there keeps it empty. ' +
+            var code = c.codes[0] || 'abc';
+            el.innerHTML += '<div class="alert alert-warning" style="margin: 8px 0 0;">' +
+                'Have apps you expect to convert to dev mode but do not see here? The system property <code>sn_appauthor.all_company_keys</code> is empty on this instance. ' +
+                'Make sure it has your company app key, for example <code>' + esc(code) + '</code> for <code>x_' + esc(code) + '</code>. ' +
                 '<a href="sys_properties_list.do?sysparm_query=' + encodeURIComponent('name=sn_appauthor.all_company_keys') + '" target="_blank">Open the property</a>' +
                 ' &middot; <a href="#" data-action="recheckCompany">Check again</a></div>';
         }
