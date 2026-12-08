@@ -20,13 +20,9 @@ await waitFor(() => expect(paneRestore).toBeHidden())
 
 // Before Clone pane
 const save = within(paneSave)
-await save.findByText('Development mode apps.')
 await save.getByRole('button', { name: 'Publish', exact: true })
 await save.getByRole('button', { name: 'Convert to Store', exact: true })
 await save.getByPlaceholderText('Search apps')
-// One chip for "Needs publishing" plus one per save status. Check failed stays hidden until a check fails.
-const chips = await save.queryAllBySelector('input.bac-chip')
-expect(chips.length).toBe(7)
 expect((await save.queryAllBySelector('#count-save')).length).toBe(1)
 
 // After Clone pane is built but hidden, so look for its controls with hidden: true

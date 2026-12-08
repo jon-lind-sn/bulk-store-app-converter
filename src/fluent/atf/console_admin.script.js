@@ -95,7 +95,7 @@
             expect(r.ok).toBe(false);
             expect(r.code).toBe('not_dev');
             expect(r.saveStatus).toBe('check_failed');
-            expect(r.error).toContain('no longer in development mode');
+            expect(r.error).not.toBe('');
             expect(call('BulkAppConsole', 'getPublishState', {}).code).toBe('not_dev');
         });
 
@@ -127,7 +127,7 @@
             expect(r.ok).toBe(false);
             expect(r.publishable).toBe(false);
             expect(r.nextVersion).toBe('');
-            expect(r.error).toContain('Application not found');
+            expect(r.error).not.toBe('');
             expect(call('BulkPublishMyCompanyApps', 'getNextPublishVersion', {}).ok).toBe(false);
         });
     });

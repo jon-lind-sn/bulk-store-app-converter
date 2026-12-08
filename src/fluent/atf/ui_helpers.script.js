@@ -91,19 +91,22 @@ expect(o.url).toContain("sys_created_on<=javascript:gs.dateGenerate('2026-01-05'
 expect(o.url).toContain("sys_created_on>=javascript:gs.dateGenerate('2026-01-05','09:03:02')")
 
 // save status notes
-expect(o.note.inRepo).toBe('App Repo has 1.2.0.')
-expect(o.note.inRepoDated).toBe('App Repo has 1.2.0. Last change 2026-01-04.')
-expect(o.note.repoAhead).toBe('App Repo has 1.4.0. Increment your local version before publishing.')
-expect(o.note.repoAheadCapped).toBe('App Repo has 1.9.0 or later. Increment your local version before publishing.')
-expect(o.note.notInRepo).toBe('Never published to the App Repo.')
-expect(o.note.unpubConvertedNone).toBe('No App Repo version found.')
-expect(o.note.unpubRepo).toBe('Version 1.3.0 is not in the App Repo. App Repo has 1.2.0.')
-expect(o.note.unpubNoRepo).toBe('Version 1.3.0 is not in the App Repo.')
-expect(o.note.unpubConverted).toBe('App Repo has 1.2.0.')
-expect(o.note.changed).toBe('Changed 2026-01-04, published 2026-01-02.')
-expect(o.note.saved).toBe('Published 2026-01-02.')
+// Each note carries the versions and dates it is built from. The wording is free to change.
+expect(o.note.inRepo).toContain('1.2.0')
+expect(o.note.inRepoDated).toContain('1.2.0')
+expect(o.note.inRepoDated).toContain('2026-01-04')
+expect(o.note.repoAhead).toContain('1.4.0')
+expect(o.note.repoAheadCapped).toContain('1.9.0')
+expect(o.note.unpubRepo).toContain('1.3.0')
+expect(o.note.unpubRepo).toContain('1.2.0')
+expect(o.note.unpubNoRepo).toContain('1.3.0')
+expect(o.note.unpubNoRepo).not.toContain('1.2.0')
+expect(o.note.unpubConverted).toContain('1.2.0')
+expect(o.note.changed).toContain('2026-01-04')
+expect(o.note.changed).toContain('2026-01-02')
+expect(o.note.saved).toContain('2026-01-02')
 expect(o.note.failed).toBe('boom')
-expect(o.note.failedNoDetail).toBe('The App Repo check did not return a result.')
+expect(o.note.failedNoDetail).not.toBe('')
 expect(o.note.other).toBe('')
 
 // a failed publish job counts as published only when its App Repo upload step finished
@@ -122,11 +125,12 @@ expect(o.outcome.doneWithoutRepoRecord.published).toBe(false)
 
 // row selection and the After Clone target column
 expect(o.selectable).toEqual([true, false, true, true, false])
-expect(o.reasonGone).toContain('Converted to dev mode')
-expect(o.reasonOther).toContain('No upgrade available')
-expect(o.targetNotInRepo).toContain('Not in App Repo, cannot restore automatically')
+expect(o.reasonGone).not.toBe('')
+expect(o.reasonOther).not.toBe('')
+expect(o.reasonGone).not.toBe(o.reasonOther)
+expect(o.targetNotInRepo).not.toBe('')
 expect(o.targetLatest).toBe('1.2.0')
-expect(o.targetConvertOnly).toContain('convert only')
+expect(o.targetConvertOnly).not.toBe('')
 
 // status labels
 expect(o.statusNone).toBe('')

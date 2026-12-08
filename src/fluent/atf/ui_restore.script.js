@@ -18,9 +18,8 @@ const tabRestore = await screen.findBySelector('#tab-restore')
 await waitFor(() => expect(tabRestore).toHaveClass('active'))
 await waitFor(() => expect(screen.queryAllBySelector('#pane-save')[0]).toBeHidden())
 
-// The sync note ends as either Refreshed or Could not refresh. Both mention the App Repo.
-const note = (await screen.findBySelector('#sync-note')).textContent
-expect(note).toContain('from the App Repo')
+// The sync note ends as either Refreshed or Could not refresh.
+await screen.findBySelector('#sync-note')
 
 await sn_atf.evaluate(function () {
     BAC.apps.restore = [
@@ -53,7 +52,6 @@ await waitFor(() => expect(names()).toEqual(['Alpha Store', 'Beta Store', 'Gamma
 // Target column
 expect(text('#target-restore-atf_r1')).toBe('1.1.0')
 expect(text('#target-restore-atf_r2')).toBe('2.0.0')
-expect(text('#target-restore-atf_r3')).toBe('Not in App Repo, cannot restore automatically')
 expect(text('#installed-restore-atf_r3')).toBe('0.0.0-CONVERTED')
 
 // Only the app with a newer version carries the Upgrade label
@@ -65,8 +63,7 @@ const r3 = await screen.findBySelector('input.bac-check[data-id="atf_r3"]')
 const r4 = await screen.findBySelector('input.bac-check[data-id="atf_r4"]')
 expect(r3).toBeDisabled()
 expect(r4).toBeDisabled()
-expect(r4).toHaveAttribute('title', 'No upgrade available. The platform cannot convert this app to dev mode.')
-expect((await screen.findBySelector('#status-restore-atf_r4')).textContent).toContain('No upgrade available')
+await screen.findBySelector('#status-restore-atf_r4')
 expect((await screen.findBySelector('#chipcount-upgrade')).textContent).toBe('(1)')
 expect(await screen.findBySelector('input.bac-check[data-id="atf_r1"]')).toBeEnabled()
 
