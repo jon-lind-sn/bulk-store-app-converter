@@ -64,9 +64,19 @@ An optional admin tool for files whose version history spans more than one scope
 
 It runs on the instance as the `MultiScopeHistoryFinder` script include, driven by the fix script **Find multi-scope history files**. It adds no tables, and it logs every change to the system log (source `MultiScopeHistory`).
 
-1. Open the fix script and edit `OPTIONS` at the top. The defaults only report, and the empty `filter` covers your company's app scopes (`x_<company code>_`), where the company code comes from the `glide.appcreator.company.code` system property. The run stops with an error that names the property when it is not set.
-2. Run it and review the counts and patterns per file.
-3. To repair, set `revert` and `normalize` to `true`, narrow the `filter` to one file, set `limit: 1`, and run it again. Widen the filter once the one-file result looks right. A repair requires a `limit` of 1 or more, so a wrong filter cannot change every file in one run.
+**Configure.** Open the fix script and edit `OPTIONS` at the top:
+
+1. `filter`: an encoded query on `sys_update_version`. Empty covers your company's app scopes (`x_<company code>_`), where the company code comes from the `glide.appcreator.company.code` system property. The run stops with an error that names the property when it is not set. Add conditions to narrow it, for example to one app scope or one file name prefix.
+2. `revert`: when a file's newest version is in `history` state, make it the current version. This is the same as **Revert to this version** on the version record.
+3. `normalize`: move the file's version history rows into the app scope.
+4. `updateXml`: `none` (default), `normalize` to move the file's update XML rows into the app scope, or `delete_new` to delete update XML rows outside the app scope that the run created, such as the one a revert writes.
+5. `limit`: the most files to check. Any repair needs a `limit` of 1 or more, so a wrong filter cannot change every file in one run.
+
+**Run.**
+
+1. Test pass: leave `revert` and `normalize` as `false` and run it. Nothing changes. The output lists each file with its pattern, scope path and the number of version rows outside the app scope, so you can confirm the filter matches what you expect.
+2. Repair one file: set `revert` and/or `normalize` to `true`, narrow the `filter` to one file, set `limit: 1` and run it again. Check the file's version history and confirm the install no longer skips it.
+3. Widen the `filter` and `limit` once the one-file result looks right.
 
 Run it on a test instance first. A repair reverts the record to its newest version and moves every version row into the app scope.
 
