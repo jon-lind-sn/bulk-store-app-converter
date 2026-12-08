@@ -26,11 +26,12 @@ Open **System Applications > Bulk App Clone Assistant**. The page has two tabs. 
 Run this on the instance you are about to clone over. The tab lists every development mode app with one status:
 
 1. **Changed**: edited after it was published.
-2. **Unpublished**: the App Repo does not have the local version. When the App Repo has an earlier version, the note names it.
-3. **App Repo ahead**: the App Repo has a later version than the local one, for example one published from another instance. Increment your local version (linked to the app record) before publishing. The publish targets the next minor above the App Repo's version.
-4. **In App Repo**: the App Repo has the local version, but this instance can't tell when it was published (for example it was published from another instance). Changes made since the publish can't be ruled out, so treat it as possibly unpublished. The date shown is the latest local change, not a change since the publish.
-5. **Published**: the App Repo has this version and nothing changed since.
-6. **Check failed**: the check could not finish. Use **Retry check** or follow the error log link.
+2. **Not in Repo**: the App Repo has no version of the app, so it may have missed being published. These apps are not selected by default, because new apps often follow a separate onboarding process. Tick **Hide Not in Repo** to hide them.
+3. **Unpublished**: the App Repo has an earlier version, but not the local one. The note names the App Repo's version.
+4. **Behind App Repo**: the App Repo has a later version than the local one, for example one published from another instance. Increment your local version (linked to the app record) before publishing. The publish targets the next minor above the App Repo's version.
+5. **In App Repo**: the App Repo has the local version, but this instance can't tell when it was published (for example it was published from another instance). Changes made since the publish can't be ruled out, so treat it as possibly unpublished. The date shown is the latest local change, not a change since the publish.
+6. **Published**: the App Repo has this version and nothing changed since.
+7. **Check failed**: the check could not finish. Use **Retry check** or follow the error log link.
 
 Every app that is not Published starts selected, and the list shows every app. Narrow the list with the search box, **Needs publishing**, or the status checkboxes. **Recent changes** shows what was edited locally.
 

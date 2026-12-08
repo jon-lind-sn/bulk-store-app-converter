@@ -77,7 +77,7 @@ var BAC = {
     saveState: {},
     checkStart: {},
     filters: {
-        save: { q: '', needs: false, statuses: {}, failed: false },
+        save: { q: '', needs: false, hideNir: false, statuses: {}, failed: false },
         restore: { q: '', upgrade: false, failed: false }
     },
     prereq: null,
@@ -101,8 +101,9 @@ var STATUS_CLASSES = {
 var SAVE_LABELS = {
     'saved': ['label-primary', 'Published'],
     'changed': ['label-warning', 'Changed'],
+    'not_in_repo': ['label-danger', 'Not in Repo'],
     'unpublished_version': ['label-warning', 'Unpublished'],
-    'repo_ahead': ['label-warning', 'App Repo ahead'],
+    'repo_ahead': ['label-warning', 'Behind App Repo'],
     'in_repo': ['label-info', 'In App Repo'],
     'check_failed': ['label-default', 'Check failed']
 };
@@ -110,15 +111,17 @@ var SAVE_LABELS = {
 // Hover text for the status chips and pills: the situation and what to do.
 var SAVE_TIPS = {
     'needs': 'Every app that is not Published: its work may not be in the App Repo yet.',
+    'hideNir': 'Hide apps that were never published to the App Repo, for example when new apps follow a separate onboarding process. Hidden apps are not published.',
     'changed': 'The App Repo has the local version, but the app was edited after it was published. Publish to save the edits.',
-    'unpublished_version': 'The App Repo does not have the local version. Either the app was never published, or its version was raised or reset after the last publish. Publish to save it.',
-    'repo_ahead': 'The App Repo has a later version than the local one, for example one published from another instance. Increment your local version before publishing.',
+    'not_in_repo': 'The App Repo has no version of this app, so it may have missed being published. Publish it, or follow the process your company uses to add new apps to the App Repo.',
+    'unpublished_version': 'The App Repo has an earlier version, but not the local one. The version was raised or reset after the last publish. Publish to save it.',
+    'repo_ahead': 'The local version is behind the App Repo, which has a later version, for example one published from another instance. Increment your local version before publishing.',
     'in_repo': 'The App Repo has the local version, but this instance has no record of publishing it, for example when it was published from another instance. Edits since then cannot be ruled out, so publish if unsure.',
     'check_failed': 'The App Repo check did not finish. Use Retry check, or open the error logs for details.',
     'saved': 'The App Repo has this version and nothing changed after it was published. Nothing to do.'
 };
 
-var SAVE_FILTER_ORDER = ['changed', 'unpublished_version', 'repo_ahead', 'in_repo', 'check_failed', 'saved'];
+var SAVE_FILTER_ORDER = ['changed', 'not_in_repo', 'unpublished_version', 'repo_ahead', 'in_repo', 'check_failed', 'saved'];
 
 // One checkbox per save status. With none checked every app shows.
 function saveChipsHtml() {
@@ -128,12 +131,14 @@ function saveChipsHtml() {
         html += '<label class="checkbox-inline" id="chip-' + key + '" title="' + esc(SAVE_TIPS[key]) + '"' + (key === 'check_failed' ? ' style="display: none;"' : '') + '><input type="checkbox" class="bac-chip" data-tab="save" data-chip="status" data-status="' + key + '"/> ' +
             esc(SAVE_LABELS[key][1]) + ' <span class="text-muted" id="chipcount-' + key + '"></span></label> ';
     }
+    html += '<label class="checkbox-inline" title="' + esc(SAVE_TIPS.hideNir) + '"><input type="checkbox" class="bac-chip" data-tab="save" data-chip="hideNir"/> Hide Not in Repo</label> ';
     return html;
 }
 
 var SAVE_LEGEND = {
     'changed': 'Edited after it was published.',
-    'unpublished_version': 'The App Repo does not have the local version.',
+    'not_in_repo': 'The App Repo has no version of this app. It may have missed being published.',
+    'unpublished_version': 'The App Repo has an earlier version, but not the local one.',
     'repo_ahead': 'The App Repo has a later version than the local one.',
     'in_repo': 'The App Repo has the local version. This instance has no record of when it was published.',
     'check_failed': 'The status check could not finish. Use Retry check.',
@@ -191,6 +196,9 @@ function saveNote(s) {
     }
     if (s.saveStatus === 'repo_ahead') {
         return repoHas + ' Increment your local version before publishing.';
+    }
+    if (s.saveStatus === 'not_in_repo') {
+        return 'Never published to the App Repo.';
     }
     if (s.saveStatus === 'unpublished_version') {
         if (s.isConverted) {
@@ -503,6 +511,7 @@ function isVisible(tab, app) {
         if (f.upgrade && !app.upgradeAvailable) { return false; }
     } else {
         if (f.needs && !isAtRisk(app)) { return false; }
+        if (f.hideNir && BAC.saveState[app.sys_id] && BAC.saveState[app.sys_id].saveStatus === 'not_in_repo') { return false; }
         var anyStatus = false;
         for (var k in f.statuses) {
             if (f.statuses[k]) { anyStatus = true; }
@@ -874,7 +883,9 @@ function applyDefaultSaveSelection() {
     if (!BAC.touched.save) {
         for (var i = 0; i < BAC.apps.save.length; i++) {
             var app = BAC.apps.save[i];
-            BAC.checked.save[app.sys_id] = isAtRisk(app);
+            var ds = BAC.saveState[app.sys_id];
+            // Apps never published may follow a separate onboarding process, so they do not start checked.
+            BAC.checked.save[app.sys_id] = isAtRisk(app) && !(ds && ds.saveStatus === 'not_in_repo');
         }
     }
     renderTable('save');

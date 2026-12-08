@@ -24,6 +24,7 @@ const r = await sn_atf.evaluate(function () {
         inRepoDated: saveNote({ saveStatus: 'in_repo', currentVersion: '1.2.0', repoVersion: '1.2.0', lastChanged: '2026-01-04 10:00:00' }),
         repoAhead: saveNote({ saveStatus: 'repo_ahead', currentVersion: '1.2.0', repoVersion: '1.4.0' }),
         repoAheadCapped: saveNote({ saveStatus: 'repo_ahead', currentVersion: '1.2.0', repoVersion: '1.9.0', repoCapped: true }),
+        notInRepo: saveNote({ saveStatus: 'not_in_repo', currentVersion: '1.0.0' }),
         unpubConvertedNone: saveNote({ saveStatus: 'unpublished_version', isConverted: true, currentVersion: '0.0.0-CONVERTED' }),
         unpubRepo: saveNote({ saveStatus: 'unpublished_version', currentVersion: '1.3.0', repoVersion: '1.2.0' }),
         unpubNoRepo: saveNote({ saveStatus: 'unpublished_version', currentVersion: '1.3.0' }),
@@ -94,6 +95,7 @@ expect(o.note.inRepo).toBe('App Repo has 1.2.0.')
 expect(o.note.inRepoDated).toBe('App Repo has 1.2.0. Last change 2026-01-04.')
 expect(o.note.repoAhead).toBe('App Repo has 1.4.0. Increment your local version before publishing.')
 expect(o.note.repoAheadCapped).toBe('App Repo has 1.9.0 or later. Increment your local version before publishing.')
+expect(o.note.notInRepo).toBe('Never published to the App Repo.')
 expect(o.note.unpubConvertedNone).toBe('No App Repo version found.')
 expect(o.note.unpubRepo).toBe('Version 1.3.0 is not in the App Repo. App Repo has 1.2.0.')
 expect(o.note.unpubNoRepo).toBe('Version 1.3.0 is not in the App Repo.')

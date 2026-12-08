@@ -251,7 +251,13 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
             found = walkFrom(ctx, starts[i]);
             if (found) return found;
         }
-        return { version: '', capped: false };
+        // 0.0.1 settles it: accepted means the App Repo has no version of the app, "lesser than L" means it has L.
+        if (tried.indexOf('0.0.1') < 0) {
+            if (ctx.probes >= MAX_REPO_PROBES) return { version: '', capped: true };
+            found = walkFrom(ctx, [0, 0, 1]);
+            if (found) return found;
+        }
+        return { version: '', capped: false, none: true };
     }
 
     function getPublishState(appId) {
@@ -278,7 +284,9 @@ BulkAppConsole.prototype = Object.extendsObject(global.AbstractAjaxProcessor, (f
             result.repoVersion = latest.version;
             result.repoCapped = latest.capped;
             var cmp = latest.version ? compareParts(versionParts(latest.version), cur) : -1;
-            if (result.isConverted || cmp < 0) {
+            if (latest.none) {
+                result.saveStatus = 'not_in_repo';
+            } else if (result.isConverted || cmp < 0) {
                 result.saveStatus = 'unpublished_version';
             } else if (cmp > 0) {
                 result.saveStatus = 'repo_ahead';
